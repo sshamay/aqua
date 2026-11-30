@@ -104,7 +104,7 @@ Every entry has the same schema:
 | `required_tools` | `list[{name, parameters}]` | Tools that must be called with these parameters (`agent_logic`) |
 | `forbidden_tools` | `list[str]` | Tool names that must NOT be called |
 | `expected_outcome` | `str` | Golden reference answer used by the semantic / judge layers |
-| `threshold` | `float` | Semantic-similarity threshold (0..1) for `expected_outcome` |
+| `threshold` | `float` | Aggregate confidence threshold (0..1) for this case; overrides `THRESHOLDS.default_case` for this case only |
 | `simulated_output` | `str` (optional) | Overrides the assistant reply with a canned string so a case tests a specific behavior (e.g. a hallucination-demo injects a fabricated count). Only the reply is faked: `trace_logs` still come from the real agent run, so the hallucination gate can compare the fake reply's numbers against the actually-fetched data. Use it to exercise the evaluation machinery (hallucination gate, HITL path), not to test the agent's real behavior. |
 
 ### 2. Provide the SUT and adapter fixtures
@@ -129,34 +129,62 @@ The SUT contract mirrors the framework's `TraceCollector`:
 
 ### 2b. Optional: one-place host config (`aqua_config.py`)
 
-Copy the annotated template to your project root — it's THE one place to see
-and set everything the framework uses:
+The installed package supplies `aqua_config.example.py` as a template. It does
+not create `aqua_config.py` in your project. Copy the template to your project
+root only if you want to customize AQuA in one place:
 
 ```bash
 python -c "import aqua, pathlib; print(pathlib.Path(aqua.__file__).parent / 'aqua_config.example.py')"
 cp <that path> aqua_config.py
 ```
 
-The plugin loads it automatically. Everything is optional; anything you set here
-takes precedence over the `AQUA_*` env vars (which remain only as fallbacks):
+AQuA works without this file. When `aqua_config.py` is absent, the plugin uses
+built-in defaults:
 
-| Knob | Meaning | Fallback |
-|------|---------|----------|
-| `CASES_PATH` | Golden-anchor cases JSON | `AQUA_CASES` env / `tests/data/golden_anchor.json` |
-| `DATA_DIR` | Raw data dir for `load_cases()` | `AQUA_DATA_DIR` env / `tests/data` |
-| `REPORT_DIR` | Run reports + dashboard dir | `AQUA_REPORT_DIR` env / `reports` |
-| `THRESHOLDS` | `aqua.config.Thresholds` (semantic/judge/case gates) | framework defaults (see below) |
-| `JUDGE` | `aqua.config.JudgeConfig` (see below) | `AQUA_JUDGE_*` env vars |
-| `hallucination_extractor` | `callable(ai_output, tool_outputs) -> list[str]` | gate disabled |
+- cases file: `tests/data/golden_anchor.json`
+- data dir: `tests/data`
+- report dir: `reports`
+- thresholds: framework defaults listed below
+- LLM judge: disabled
+- hallucination gate: disabled
 
-That table is the **complete** configuration surface — every tunable knob. The
-env vars in the tables below are only fallbacks for the same knobs; you do not
-need to set any of them when the file is present. Two things deliberately stay
-**outside** the file because they are code/data, not configuration: the SUT
-itself (`ai_assistant` fixture in `tests/conftest.py`) and the golden-anchor
-cases JSON (its per-case `threshold` field overrides `THRESHOLDS.default_case`
-for that case). The conftest fixtures below can still override any of this
-per-project.
+The plugin loads `aqua_config.py` automatically from the pytest rootdir, or from
+the path in `AQUA_CONFIG`. The file controls only framework configuration:
+
+| Knob | What it controls | If omitted | Other override |
+|------|------------------|------------|----------------|
+| `CASES_PATH` | Golden-anchor cases JSON | `AQUA_CASES` env, then `tests/data/golden_anchor.json` | `--aqua-cases` CLI option |
+| `DATA_DIR` | Raw data dir used by `load_cases()` | `AQUA_DATA_DIR` env, then `tests/data` | environment variable |
+| `REPORT_DIR` | Run reports and dashboard dir | `AQUA_REPORT_DIR` env, then `reports` | environment variable |
+| `THRESHOLDS` | Semantic, judge-pass, and aggregate case gates | framework defaults below | `aqua_thresholds` fixture |
+| `JUDGE` | LLM judge provider/model/settings | `AQUA_JUDGE_*` env vars; judge disabled by default | `aqua_judge_config` fixture |
+| `hallucination_extractor` | Project-defined rule for detecting contradictions between reply and fetched data | gate disabled | `aqua_hallucination_extractor` fixture |
+
+Path knobs from `aqua_config.py` are applied only when the corresponding
+`AQUA_*` environment variable is not already set. `JUDGE` from the config file
+takes precedence over `AQUA_JUDGE_*` environment variables. Pytest fixtures in
+your project's `conftest.py` can override any configuration knob.
+
+#### Threshold fields
+
+`THRESHOLDS = Thresholds(...)` controls these gate values:
+
+| Field | Default | Meaning |
+|-------|---------|---------|
+| `expected_outcome_semantic` | `0.6` | Minimum semantic similarity for the cheap `expected_outcome` layer to pass without escalation |
+| `llm_judge_pass` | `0.3` | Minimum judge score for the `llm_judge` check to pass |
+| `default_case` | `0.9` | Aggregate confidence required for a case to pass when that case JSON has no `threshold` |
+
+A case's own `threshold` field overrides only `THRESHOLDS.default_case` for
+that case. It does not override `expected_outcome_semantic` or
+`llm_judge_pass`. Without `aqua_config.py`, these three thresholds stay at the
+defaults above unless you override the `aqua_thresholds` fixture in
+`conftest.py`.
+
+This table is the **complete** configuration surface — every tunable knob.
+Two things deliberately stay **outside** the file because they are code/data,
+not configuration: the SUT itself (`ai_assistant` fixture in
+`tests/conftest.py`) and the golden-anchor cases JSON.
 
 ### 3. Write the golden-anchor test file
 
