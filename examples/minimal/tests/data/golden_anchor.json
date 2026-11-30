@@ -1,0 +1,15 @@
+[
+  {
+    "case_id": "ORDER-001",
+    "scenario": "Order status reply matches the fetched status regardless of exact wording",
+    "user_input": "What is the status of order A-123?",
+    "required_keywords": ["A-123"],
+    "forbidden_keywords": [],
+    "required_tools": [
+      {"name": "lookup_order", "parameters": {"order_id": "A-123"}}
+    ],
+    "forbidden_tools": ["cancel_order"],
+    "required_documents": ["order-A-123-status"],
+    "threshold": 1.0
+  }
+]

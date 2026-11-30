@@ -160,6 +160,22 @@ Copy the whole folder so `pyproject.toml`, the pytest plugin entry point, the
 `aqua` CLI, and package data remain available. Copying only `src/aqua` is not
 enough for full behavior.
 
+### Run the minimal example
+
+The repository includes a tiny offline sample at
+[`examples/minimal`](examples/minimal/README.md). It uses a deterministic
+stand-in assistant and one golden-anchor case, with no network or API keys:
+
+```bash
+cd examples/minimal
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
+pytest
+```
+
+Run artifacts are written to `examples/minimal/reports/`.
+
 ## Use it in your project
 
 ### 1. Add a golden-anchor dataset

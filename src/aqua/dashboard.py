@@ -229,17 +229,18 @@ def line_chart_svg(
     inner_w = width - pad_l - pad_r
     inner_h = height - pad_t - pad_b
     n = len(labels)
+    scale_max = vmax if vmax and vmax > 0 else 1.0
 
     def _x(i: int) -> float:
         return pad_l + inner_w * (i / max(n - 1, 1))
 
     def _y(v: float) -> float:
-        return pad_t + inner_h * (1.0 - min(max(v, 0.0), vmax) / vmax)
+        return pad_t + inner_h * (1.0 - min(max(v, 0.0), scale_max) / scale_max)
 
     parts = [
         f'<svg viewBox="0 0 {width} {height}" xmlns="http://www.w3.org/2000/svg">'
     ]
-    parts.extend(_axis_grid(pad_l, width, pad_r, pad_t, inner_h, vmax, value_format))
+    parts.extend(_axis_grid(pad_l, width, pad_r, pad_t, inner_h, scale_max, value_format))
 
     step = max(n // 10, 1)
     for i in range(0, n, step):
