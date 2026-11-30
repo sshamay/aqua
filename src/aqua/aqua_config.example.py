@@ -3,7 +3,7 @@
 Copy this file to the root of your project as ``aqua_config.py`` and adapt it.
 The AQuA pytest plugin loads it automatically; every knob is optional. Anything
 you leave out falls back to an ``AQUA_*`` environment variable, then to the
-framework default (see ``aqua/README.md`` for the full env-var reference).
+framework default (see ``README.md`` for the full env-var reference).
 This file takes precedence over env vars, so configure here and nowhere else.
 
 There are four kinds of things you can set here:
@@ -59,8 +59,8 @@ JUDGE = JudgeConfig(
     enabled=False,          # ↔ AQUA_JUDGE_ENABLED   set True to enable the judge
     provider="ollama",      # ↔ AQUA_JUDGE_PROVIDER  openai_compatible|openai|aihorde|ollama
     model="llama3.2:3b",    # ↔ AQUA_JUDGE_MODEL     required; no sane default
-    base_url=None,          # ↔ AQUA_JUDGE_BASE_URL  None = provider default (see README)
-    api_key=None,           # ↔ AQUA_JUDGE_API_KEY   None = provider default
+    base_url=None,          # ↔ AQUA_JUDGE_BASE_URL  None = provider default (src/aqua/judge.py)
+    api_key=None,           # ↔ AQUA_JUDGE_API_KEY   None = provider default (src/aqua/judge.py)
     timeout=60.0,           # ↔ AQUA_JUDGE_TIMEOUT
     rubric="groundedness_and_completeness",  # ↔ AQUA_JUDGE_RUBRIC
     debug=False,            # ↔ AQUA_JUDGE_DEBUG    attach raw judge output
@@ -82,7 +82,8 @@ JUDGE = JudgeConfig(
 #   - tool_outputs the raw data the trace recorded from the fetchers, keyed by
 #                  endpoint (whatever your trace_collector stores)
 # and must return a list[str] of human-readable mismatches (empty = consistent).
-# Return None / omit the function to disable the gate.
+# Omit this function (or set it to None) to disable the gate. If configured,
+# return [] for a consistent reply; returning None is treated as no mismatches.
 #
 # Minimal worked example: flag every number claim in the reply that the fetched
 # data does not support. Adapt the regexes + data keys to YOUR reply format.

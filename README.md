@@ -119,7 +119,7 @@ Checks are activated by the relevant case data or configuration. You don't need 
 | `llm_judge` | Judge configured and semantic layer needs escalation | Optional groundedness/completeness evaluation against the golden answer and retrieved context |
 | `hallucination_check` | Project extractor configured and trace has `tool_outputs` | Project-defined contradictions between the assistant's answer and tool-fetched data |
 
-> **Advanced:** `response_model` is not a golden-anchor case field. Set a Pydantic `BaseModel` as `AQuAEvaluators.response_model` in your project when you want structured-output validation. Most cases do not need this check.
+> **Advanced:** `response_model` is not a golden-anchor case field. Set a Pydantic v2 `BaseModel` as `AQuAEvaluators.response_model` in your project when you want structured-output validation. Pydantic is optional and is not installed by AQuA; without it this check is `SKIPPED`, which counts as `MISSING_COVERAGE`. Most cases do not need this check.
 
 ## Install
 
@@ -193,7 +193,9 @@ def ai_assistant():
 Your AI agent must provide:
 
 - `ai_assistant.process_user_query(user_input)` — executes the scenario and returns the assistant result.
-- `ai_assistant.trace_collector.get_trace_logs()` — returns trace data. The trace dictionary should expose `executed_tools`, `executed_tool_calls` (a list of `{name, parameters}` records), and `tool_outputs` for checks that need them.
+- `ai_assistant.trace_collector.get_trace_logs()` — returns a trace dict with `executed_tools`, `executed_tool_calls` (`[{name, parameters}]`), `tool_outputs`, and `retrieved_context`.
+
+`retrieved_context` is a list of document IDs or context strings. `required_documents` are matched by exact membership in that list; there is no substring or fuzzy matching. If you declare `required_documents` but leave `retrieved_context` empty, the `execution_path` check fails.
 
 Only the `ai_assistant` fixture is mandatory; optional pytest fixtures/configuration can be overridden in your project as needed.
 
@@ -358,7 +360,7 @@ similarity, or when correctness depends on groundedness/completeness against
 retrieved context. Do not enable it to rescue failed keyword, tool-use, or
 hallucination checks.
 
-It supports OpenAI-compatible chat-completion endpoints and the documented provider options (`openai_compatible`, `openai`, `aihorde`, `ollama`). Configure it through `aqua_config.py` or `AQUA_JUDGE_*` environment variables.
+It supports OpenAI-compatible chat-completion endpoints with these provider names: `openai_compatible`, `openai`, `aihorde`, and `ollama`. Provider defaults for `base_url` and `api_key` are defined in `src/aqua/judge.py` (`_JUDGE_PROVIDER_DEFAULTS`); an unknown provider name raises `ValueError`. Configure it through `aqua_config.py` or `AQUA_JUDGE_*` environment variables.
 
 
 ### Thresholds
