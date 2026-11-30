@@ -81,7 +81,7 @@ summary says strongest magnitude 7.5, raw JSON max is 4.6
 
 ### 5.3 Historical wording in shipped examples
 
-The packaged sample dataset and dashboard copy still contain domain-specific wording from the validation host. Those strings are illustrative only and do not imply a runtime dependency. The runnable `examples/minimal` project is the project-agnostic end-to-end reference; the packaged sample file remains as-is for now.
+The packaged sample dataset and dashboard copy still contain domain-specific wording from the validation host. Those strings are illustrative only and do not imply a runtime dependency. The runnable `examples/minimal` project is the project-agnostic end-to-end reference, and it leaves the optional hallucination gate disabled; the packaged sample file remains as-is for now.
 
 ## 6. Intentionally out of scope for v0.1.0
 

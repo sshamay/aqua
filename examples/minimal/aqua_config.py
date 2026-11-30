@@ -1,19 +1,19 @@
 """AQuA host configuration - THE one place to configure the framework.
 
-This file is the shipped template (``src/aqua/aqua_config.example.py``) with
-only section 4 adapted to this example's order-status reply format. The AQuA
-pytest plugin loads it automatically; every knob is optional. Anything you leave
-out falls back to an ``AQUA_*`` environment variable, then to the framework
-default (see ``README.md`` for the full env-var reference). This file takes
-precedence over env vars, so configure here and nowhere else.
+This file follows the shipped template (``src/aqua/aqua_config.example.py``)
+but leaves the optional hallucination gate disabled. The AQuA pytest plugin
+loads it automatically; every knob is optional. Anything you leave out falls
+back to an ``AQUA_*`` environment variable, then to the framework default (see
+``README.md`` for the full env-var reference). This file takes precedence over
+env vars, so configure here and nowhere else.
 
 There are four kinds of things you can set here:
 
   1. Paths (CASES_PATH / DATA_DIR / REPORT_DIR)
   2. Evaluation thresholds (THRESHOLDS)
   3. The LLM-as-a-judge settings (JUDGE - every AQUA_JUDGE_* knob)
-  4. The hallucination-gate definition (hallucination_extractor) - here you
-     decide what counts as a hallucination for your reply format.
+  4. The optional hallucination-gate definition (hallucination_extractor) -
+     disabled in this example; set it to a callable to enable it.
 
 The SUT itself (``ai_assistant``) cannot be generic - provide it as a fixture
 in your project's ``tests/conftest.py``.
@@ -74,72 +74,17 @@ JUDGE = JudgeConfig(
 # ---------------------------------------------------------------------------
 # 4. Hallucination gate (optional, off by default)
 # ---------------------------------------------------------------------------
-# WHAT COUNTS AS A HALLUCINATION is defined HERE, by you. A case is flagged as
-# hallucinated when the extractor returns a NON-EMPTY list of contradictions
-# between the assistant's reply and the data it actually fetched.
+# This example leaves the gate disabled. Replace the assignment below with a
+# callable to enable it:
 #
-# The extractor is called as:  hallucination_extractor(ai_output, tool_outputs)
-#   - ai_output    the assistant's reply text (the string the SUT returned)
-#   - tool_outputs the raw data the trace recorded from the fetchers, keyed by
-#                  endpoint (whatever your trace_collector stores)
-# and must return a list[str] of human-readable mismatches (empty = consistent).
-# Omit this function (or set it to None) to disable the gate. If configured,
-# return [] for a consistent reply; returning None is treated as no mismatches.
+#   def hallucination_extractor(ai_output, tool_outputs):
+#       ...
 #
-# This example adapts the shipped template to order-status claims. Every
-# recognized claim is compared with the `status` value in each fetched tool
-# record. Negated claims are checked too: "not shipped" contradicts a fetched
-# status of "shipped", while "not delivered" does not. It deliberately does NOT
-# check tool invocation: required_tools/forbidden_tools are handled by the
-# agent_logic gate, and missing status claims are left to the keyword/tool/
-# document gates.
-import re
-
-_STATUS_WORDS = ("shipped", "delivered", "processing", "pending", "cancelled")
-_STATUS_PHRASES = {
-    "on its way": "shipped",
-    "in transit": "shipped",
-    "being prepared": "processing",
-}
-_NEGATION = re.compile(
-    r"\b(?:not|never|no|hasn't|haven't|hadn't|isn't|wasn't|aren't|weren't|doesn't|didn't)\b"
-    r"[^.!?;]{0,40}$"
-)
-
-
-def _claims(text):
-    """Yield (canonical_status, negated, matched_text) for each status claim."""
-    for word in _STATUS_WORDS:
-        for match in re.finditer(rf"\b{re.escape(word)}\b", text):
-            yield word, bool(_NEGATION.search(text[: match.start()])), match.group(0)
-    for phrase, canonical in _STATUS_PHRASES.items():
-        for match in re.finditer(rf"\b{re.escape(phrase)}\b", text):
-            yield canonical, bool(_NEGATION.search(text[: match.start()])), match.group(0)
-
-
-def hallucination_extractor(ai_output, tool_outputs):
-    """List status claims in the reply that the fetched data contradicts."""
-    text = (ai_output or "").lower()
-    claims = list(_claims(text))
-    if not claims:
-        return []
-
-    issues = []
-    for endpoint, data in (tool_outputs or {}).items():
-        if not isinstance(data, dict):
-            continue
-        actual = data.get("status")
-        if actual is None:
-            continue
-        actual_norm = str(actual).lower()
-        for claimed, negated, matched in claims:
-            if negated:
-                if claimed == actual_norm:
-                    issues.append(
-                        f"{endpoint}: reply says 'not {matched}' but fetched status is {actual!r}"
-                    )
-            elif claimed != actual_norm:
-                issues.append(
-                    f"{endpoint}: reply claims {claimed!r} but fetched status is {actual!r}"
-                )
-    return list(dict.fromkeys(issues))
+# and return a list[str] of contradictions. See
+# ``src/aqua/aqua_config.example.py`` for a worked number-claim extractor and
+# the root README for the full contract.
+#
+# The gate only runs when this function is callable and the trace contains
+# ``tool_outputs``. Missing claims are not treated as hallucinations by this
+# gate; the keyword, tool, and document checks own coverage.
+hallucination_extractor = None
