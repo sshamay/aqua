@@ -48,7 +48,9 @@ class TraceCollector(ABC):
         - ``executed_tools``: tool names in call order (the execution path)
         - ``executed_tool_calls``: one ``{"name": ..., "parameters": ...}`` per call
         - ``tool_outputs``: raw output JSON per tool (for KPI checks)
-        - ``retrieved_context``: retrieved documents/context (may be empty)
+        - ``retrieved_context``: list of retrieved document IDs or context
+          strings (may be empty). ``required_documents`` uses exact membership;
+          no substring or fuzzy matching is performed.
         """
         ...
 

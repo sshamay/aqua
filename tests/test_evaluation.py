@@ -21,6 +21,43 @@ def _trace(executed=None, calls=None):
 
 
 @pytest.mark.unit
+def test_execution_path_exact_document_match():
+    result = AQuAEvaluators.evaluate_execution_path(
+        {"retrieved_context": ["uk_handbook_v2_p45", "other"]},
+        ["uk_handbook_v2_p45"],
+    )
+    assert result["status"] == "PASSED"
+
+
+@pytest.mark.unit
+def test_execution_path_requires_exact_not_partial_match():
+    result = AQuAEvaluators.evaluate_execution_path(
+        {"retrieved_context": ["uk_handbook_v2_p45"]},
+        ["uk_handbook_v2_p4"],
+    )
+    assert result["status"] == "FAILED"
+    assert "Missing documents" in result["reason"]
+
+
+@pytest.mark.parametrize("trace", [{}, {"retrieved_context": []}])
+@pytest.mark.unit
+def test_execution_path_fails_when_context_missing(trace):
+    result = AQuAEvaluators.evaluate_execution_path(trace, ["doc-1"])
+    assert result["status"] == "FAILED"
+    assert "were not retrieved" in result["reason"]
+
+
+@pytest.mark.unit
+def test_execution_path_rejects_non_list_context():
+    result = AQuAEvaluators.evaluate_execution_path(
+        {"retrieved_context": "uk_handbook_v2_p45"},
+        ["uk_handbook_v2_p45"],
+    )
+    assert result["status"] == "FAILED"
+    assert "must be a list" in result["reason"]
+
+
+@pytest.mark.unit
 def test_intent_true_when_name_and_params_match():
     case = {
         "required_tools": [
@@ -145,6 +182,20 @@ def test_run_case_escalates_to_judge_and_scores_confidence(monkeypatch):
     assert judge_check["status"] == "PASSED"
     assert result["aggregate_score"] == 0.9
     assert result["action"] == "RELEASE"
+
+
+@pytest.mark.unit
+def test_run_case_passes_list_context_to_judge(monkeypatch):
+    judge = _fake_judge(0.9)
+    monkeypatch.setattr(AQuAEvaluators, "llm_judge", judge)
+
+    AQuAEvaluators.run_case(
+        {"expected_outcome": "the stock market rose today"},
+        "banana spaceship quantum jelly",
+        {"retrieved_context": "doc-1"},
+    )
+
+    assert judge.last_context == ["doc-1"]
 
 
 @pytest.mark.unit
