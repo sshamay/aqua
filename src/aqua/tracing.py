@@ -25,7 +25,7 @@ class TraceCollector(ABC):
         """Record an external service/tool call.
 
         Args:
-            tool_name: The tool/endpoint name, e.g. ``lookup_order``.
+            tool_name: The tool/endpoint name, e.g. ``weather``.
             params: The parameters the tool was called with.
         """
         ...

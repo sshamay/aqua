@@ -79,14 +79,9 @@ summary says strongest magnitude 7.5, raw JSON max is 4.6
 
 `hallucination_check` failed with exactly those contradictions while the other gates passed. This confirms that the gate uses host-provided evidence rather than a generic guess.
 
-### 5.3 Sample artifacts
+### 5.3 Historical wording in shipped examples
 
-AQuA ships two distinct golden-anchor artifacts:
-
-- `src/aqua/sample_golden_anchor.json` is a broader **reference catalog**. It demonstrates the case schema and the major gates, but it has no assistant or config and is not runnable by itself.
-- `examples/minimal/tests/data/golden_anchor.json` is the **runnable one-case example**, paired with a stub assistant, config, and report generation.
-
-Earlier copies of the packaged catalog and dashboard copy contained domain-specific wording from the validation host. Those strings were illustrative only and did not imply a dependency. In this release the catalog is project-agnostic, and the runnable example is the single end-to-end path.
+The packaged sample dataset and dashboard copy still contain domain-specific wording from the validation host. Those strings are illustrative only and do not imply a runtime dependency. The runnable `examples/minimal` project is the project-agnostic end-to-end reference; the packaged sample file remains as-is for now.
 
 ## 6. Intentionally out of scope for v0.1.0
 

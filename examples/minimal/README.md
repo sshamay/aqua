@@ -4,10 +4,6 @@ This is a tiny, self-contained project that shows AQuA end to end without a real
 AI service. It uses a deterministic stand-in assistant, one golden-anchor case,
 and no network access or API keys.
 
-This is the **runnable one-case example**. For a broader reference catalog that
-shows the case schema and the major gates, see
-[`src/aqua/sample_golden_anchor.json`](../../src/aqua/sample_golden_anchor.json).
-
 ## Run it
 
 From this directory:

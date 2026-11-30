@@ -128,7 +128,7 @@ TEMPLATE = r"""<!DOCTYPE html>
           <dt>Intent accuracy</dt>
           <dd>Share of golden-anchor cases whose executed API calls match the case&rsquo;s <code>required_tools</code> exactly &mdash; the called tool names form the same set, and every required tool that declares <code>parameters</code> was called with exactly those values. Cases that declare no tool requirement (e.g. the greeting fallback) are excluded from the denominator.</dd>
           <dt>Hallucination rate</dt>
-          <dd>Share of cases where a claim in the assistant&rsquo;s reply contradicts fetched data, as reported by the host project&rsquo;s <code>hallucination_extractor</code> from the trace&rsquo;s <code>tool_outputs</code>. Cases where nothing was fetched are excluded.</dd>
+          <dd>Share of cases where a number in the assistant&rsquo;s reply (earthquake count, strongest magnitude, weather-station count) does not match the raw JSON the fetchers returned, read from the trace&rsquo;s <code>tool_outputs</code>. Cases where nothing was fetched are excluded.</dd>
         </dl>
       </div>
     </aside>
