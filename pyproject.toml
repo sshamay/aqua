@@ -31,9 +31,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/sshamay/GeoNames/tree/main/aqua"
-Repository = "https://github.com/sshamay/GeoNames"
-Issues = "https://github.com/sshamay/GeoNames/issues"
+Homepage = "https://github.com/sshamay/aqua"
+Repository = "https://github.com/sshamay/aqua"
+Issues = "https://github.com/sshamay/aqua/issues"
 
 [project.optional-dependencies]
 dev = [
