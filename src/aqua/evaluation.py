@@ -101,6 +101,18 @@ def _extract_content(ai_output):
     return ai_output
 
 
+def _as_context_list(value):
+    """Return ``retrieved_context`` as a list for the LLM-judge prompt.
+
+    The documented contract is a list of document IDs/context strings. A scalar
+    from a loosely instrumented host is accepted as a one-item list so the judge
+    never receives the characters of a string.
+    """
+    if value is None:
+        return []
+    return value if isinstance(value, list) else [value]
+
+
 _WORD_RE = re.compile(r"[a-z0-9']+")
 _EMBED_DIM = 512
 # Small built-in English stopword set so content words dominate the semantic
@@ -246,13 +258,32 @@ class AQuAEvaluators:
         Catches the 'Perfect Outcome, Broken Process' trap by verifying context usage [2, 8].
 
         Behavior:
-        - If trace_logs contains retrieved_context with data, validate presence of required_documents and fail if missing.
-        - If required_documents are declared but retrieved_context is empty/missing, return FAILED (should have retrieved docs).
+        - ``retrieved_context`` must be a list; other types fail closed instead
+          of being treated as substrings or character sequences.
+        - ``required_documents`` are matched by exact membership in that list
+          (no substring or fuzzy matching).
+        - If required_documents are declared but retrieved_context is
+          empty/missing, return FAILED (should have retrieved docs).
         """
         trace_logs = trace_logs or {}
+        raw_context = trace_logs.get("retrieved_context")
+
+        # A string would make the membership check below a substring check,
+        # which contradicts the exact-match contract. Fail closed instead.
+        if raw_context is not None and not isinstance(raw_context, list):
+            return {
+                "check_name": "execution_path",
+                "status": "FAILED",
+                "score": 0.0,
+                "reason": (
+                    "retrieved_context must be a list of document IDs/context "
+                    f"strings; got {type(raw_context).__name__}."
+                ),
+            }
+
         # If required_documents are declared but retrieved_context is empty/missing, fail
         # (should have retrieved required docs, but didn't)
-        if "retrieved_context" not in trace_logs or not trace_logs.get("retrieved_context"):
+        if not raw_context:
             return {
                 "check_name": "execution_path",
                 "status": "FAILED",
@@ -260,7 +291,7 @@ class AQuAEvaluators:
                 "reason": f"Required documents {required_documents} were not retrieved [2]."
             }
 
-        retrieved = trace_logs.get("retrieved_context", [])
+        retrieved = raw_context
         # Ensure all required documents were actually used in the trace
         missing = [doc for doc in required_documents if doc not in retrieved]
 
@@ -560,7 +591,7 @@ class AQuAEvaluators:
             results.append(cls.evaluate_expected_outcome(
                 content,
                 case.get("expected_outcome"),
-                (trace_logs or {}).get("retrieved_context"),
+                _as_context_list((trace_logs or {}).get("retrieved_context")),
             ))
 
         # 5. Check Hallucination Consistency (reply numbers vs fetched data).

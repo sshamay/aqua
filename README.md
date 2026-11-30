@@ -211,7 +211,7 @@ You do not need to replace an existing observability or tracing system. Capture 
 |---|---|---|
 | `executed_tools` | Tool names called during the run | Tool-use checks |
 | `executed_tool_calls` | Tool names and invocation parameters (`[{name, parameters}]`) | Verifies expected tool calls and parameters |
-| `retrieved_context` | Retrieved document IDs or context items | `required_documents` / execution-path checks |
+| `retrieved_context` | List of retrieved document IDs or context strings | `required_documents` / execution-path checks, LLM-judge grounding |
 | `tool_outputs` | Data returned by tools | Project-defined hallucination checks |
 
 Capture only what your agent actually did. Do not populate trace fields with expected values from the test case; the trace must be observed evidence, not a copy of the assertions.
@@ -235,6 +235,10 @@ trace_logs = {
     }
 }
 ```
+
+`retrieved_context` must be a list. A non-list value fails the `execution_path`
+check when `required_documents` are declared; for judge-only cases, a scalar is
+accepted as a one-item context list.
 
 #### Where to implement this
 
@@ -321,7 +325,7 @@ Each case describes a scenario and specifies only the checks you want to run. Ex
 | `forbidden_keywords` | Phrases that must not appear in the response |
 | `required_tools` | Expected tool calls; optionally specify parameters |
 | `forbidden_tools` | Tools that must not be called |
-| `required_documents` | Documents expected in retrieved context (for RAG scenarios) |
+| `required_documents` | Document IDs/context strings that must appear exactly in `retrieved_context` |
 | `expected_outcome` | Reference answer for exact/JSON/semantic comparison; should be non-empty to enable this check |
 | `threshold` | Optional case-specific aggregate threshold (0–1), overrides the default case threshold |
 | `simulated_output` | Optional evaluator-focused override used to exercise evaluation behavior, not to simulate the assistant's real response |
