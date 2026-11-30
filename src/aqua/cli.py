@@ -11,11 +11,12 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import pathlib
 import sys
 from datetime import datetime, timezone
 
-from aqua.dashboard import dashboard_main
+from aqua.dashboard import render as render_dashboard
 
 
 def _fmt_pct(value):
@@ -98,14 +99,28 @@ def report_main() -> None:
 def main() -> None:
     parser = argparse.ArgumentParser(description="AQuA tooling", prog="aqua")
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("report", help="print the AI quality report from the latest run")
-    sub.add_parser("dashboard", help="render reports/dashboard.html")
+
+    report_parser = sub.add_parser("report", help="print the AI quality report from the latest run")
+    report_parser.add_argument(
+        "--run", default=None,
+        help="Path to a run JSON (default: reports/latest.json)",
+    )
+
+    dashboard_parser = sub.add_parser("dashboard", help="render reports/dashboard.html")
+    dashboard_parser.add_argument("--report-dir", default="reports")
+    dashboard_parser.add_argument(
+        "--out", default=os.path.join("reports", "dashboard.html"),
+    )
+
     args = parser.parse_args()
 
-    # The sub-commands have their own argparsers; drop the command token so
-    # their remaining arguments parse cleanly.
-    sys.argv = [sys.argv[0], *sys.argv[2:]]
     if args.command == "dashboard":
-        dashboard_main()
-    else:
-        report_main()
+        out = render_dashboard(args.report_dir, args.out)
+        print(f"Dashboard written to {out}")
+        return
+
+    report_path = args.run or os.path.join("reports", "latest.json")
+    if not pathlib.Path(report_path).exists():
+        print("No report found. Run golden anchor tests first.", file=sys.stderr)
+        sys.exit(1)
+    print(render_report(report_path))
