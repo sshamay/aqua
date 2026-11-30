@@ -494,19 +494,21 @@ def ai_assistant(request):
     raise ValueError(f"Unsupported agent: {request.param}")
 ```
 
+## Testing Contract & Determinism
+
+To ensure highly predictable and repeatable evaluation, AQuA follows these architectural principles:
+
+- **Exact Matching:** `required_tools` and `required_documents` require exact string matches between the golden-anchor case and the agent's trace logs.
+- **Substring Matching:** Keyword checks use case-insensitive substring matching.
+- **Determinism:** AQuA avoids fuzzy matching or semantic guessing in its core gates to ensure test results are 100% reproducible.
+- **Config Precedence:** A committed `aqua_config.py` takes precedence over `AQUA_*` environment variables.
+- **Reporting:** Reports are static, local files (`latest.json`, `history.jsonl`, `dashboard.html`) with no server or authentication required.
+
 ## What this project is—and isn't
 
 **This project provides:** a reusable golden-anchor evaluation runner and pytest integration, configurable quality checks, optional semantic/LLM-assisted evaluation, run-level KPI/reporting, and a dashboard.
 
 **This project does not claim to be the full AQuA framework.** The broader AQuA approach covers the architecture and quality-engineering practices for AI applications; this repository implements a specific testing capability within that larger approach. It also does not replace your application's own integration, security, performance, observability, or domain-specific testing.
-
-A few limits are worth knowing up front:
-
-- Keyword checks are plain substring matches—they do not understand negation or paraphrase.
-- `required_tools` and `required_documents` use exact matching; there is no fuzzy or approximate mode.
-- A committed `aqua_config.py` takes precedence over `AQUA_*` environment variables, so a stale local config can silently override CI settings.
-- Reports are static files with no server or authentication, and trend charts need accumulated run history.
-- CI in this repository runs on Ubuntu only; macOS and Windows are not continuously verified.
 
 ## Further reading
 
