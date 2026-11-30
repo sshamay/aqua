@@ -34,7 +34,7 @@ reports/dashboard.html
 
 | File | Purpose |
 |---|---|
-| `aqua_config.py` | Paths, thresholds, disabled judge, domain-specific fact check |
+| `aqua_config.py` | Shipped template with only the hallucination extractor adapted |
 | `tests/conftest.py` | Only the required `ai_assistant` fixture |
 | `tests/example_assistant.py` | Demo stub agent and trace collector |
 | `tests/data/golden_anchor.json` | One case checking order id, tools, trace evidence, factual consistency |
@@ -44,9 +44,12 @@ reports/dashboard.html
 This example deliberately avoids asserting one exact sentence. It checks that
 the reply mentions the order id, the right tool was called with the right
 parameter, the right document was retrieved, and the status claim in the reply
-matches `tool_outputs`. `aqua_config.py` demonstrates all four config areas:
-paths, thresholds, judge settings (disabled here), and a project-defined
-hallucination extractor.
+matches `tool_outputs`.
+
+`aqua_config.py` is the shipped template from
+`src/aqua/aqua_config.example.py` with only the final section adapted. Paths,
+thresholds, and judge settings are unchanged; the judge is disabled, and the
+hallucination extractor is this project's own definition of a contradiction.
 
 The extractor accepts paraphrases like `"has already shipped"` or `"is on its
 way"`, and flags status claims that contradict a `status` value in
