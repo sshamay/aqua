@@ -49,8 +49,9 @@ paths, thresholds, judge settings (disabled here), and a project-defined
 hallucination extractor.
 
 The extractor accepts paraphrases like `"has already shipped"` or `"is on its
-way"`, and flags status claims that contradict `tool_outputs`. It does not
-check tool invocation — `agent_logic` already does that.
+way"`, and flags status claims that contradict a `status` value in
+`tool_outputs`. It does not check tool invocation — `agent_logic` already does
+that, and missing claims are handled by the keyword/tool/document gates.
 
 ## Adapting it
 
