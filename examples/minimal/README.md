@@ -34,30 +34,20 @@ reports/dashboard.html
 
 | File | Purpose |
 |---|---|
-| `aqua_config.py` | Shipped template with only the hallucination extractor adapted |
+| `aqua_config.py` | Paths, thresholds, disabled judge, disabled hallucination gate |
 | `tests/conftest.py` | Only the required `ai_assistant` fixture |
 | `tests/example_assistant.py` | Demo stub agent and trace collector |
-| `tests/data/golden_anchor.json` | One case checking order id, tools, trace evidence, factual consistency |
+| `tests/data/golden_anchor.json` | One case checking order id, tool call, retrieved evidence |
 | `tests/test_golden_anchor.py` | Thin pytest entry point using AQuA's runner |
 | `requirements.txt` | Installs pytest and this repository's AQuA package |
 
 This example deliberately avoids asserting one exact sentence. It checks that
 the reply mentions the order id, the right tool was called with the right
-parameter, the right document was retrieved, and the status claim in the reply
-matches `tool_outputs`.
+parameter, and the right document was retrieved.
 
-`aqua_config.py` is the shipped template from
-`src/aqua/aqua_config.example.py` with only the final section adapted. Paths,
-thresholds, and judge settings are unchanged; the judge is disabled, and the
-hallucination extractor is this project's own definition of a contradiction.
-
-The extractor recognizes `shipped`, `delivered`, `processing`, `pending`, and
-`cancelled`, plus paraphrases like `"on its way"` and `"being prepared"`. It
-flags a status that contradicts the fetched `status` value, a negated true claim
-such as `"not shipped"` when the fetch says `shipped`, and mixed claims where
-one of the statuses is wrong. It does not check tool invocation — `agent_logic`
-already does that — and missing status claims are handled by the
-keyword/tool/document gates.
+`aqua_config.py` keeps the shipped paths, thresholds, and judge settings, with
+both the judge and the optional hallucination gate disabled. The run is fully
+deterministic. See the root README for how to enable either one.
 
 ## Adapting it
 
@@ -69,10 +59,7 @@ keyword/tool/document gates.
    keywords, tool calls, and retrieved evidence over exact reply sentences.
 3. Keep `retrieved_context` as a list. `required_documents` are matched by exact
    membership.
-4. Replace `_STATUS_WORDS` and `_STATUS_PHRASES` in `aqua_config.py` with the
-   factual claims your own domain needs to check.
 
-The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic;
-the hallucination extractor is enabled and passes because the reply’s status
-claim matches the fetched order status. See the root
-[README](../../README.md) for the full config reference.
+The LLM judge and hallucination gate are disabled in `aqua_config.py`, so the
+run stays deterministic. See the root [README](../../README.md) for the full
+config reference.

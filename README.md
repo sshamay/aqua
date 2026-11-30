@@ -494,6 +494,16 @@ def ai_assistant(request):
     raise ValueError(f"Unsupported agent: {request.param}")
 ```
 
+## Testing Contract & Determinism
+
+To ensure highly predictable and repeatable evaluation, AQuA follows these architectural principles:
+
+- **Exact Matching:** `required_tools` and `required_documents` require exact string matches between the golden-anchor case and the agent's trace logs.
+- **Substring Matching:** Keyword checks use case-insensitive substring matching.
+- **Determinism:** AQuA avoids fuzzy matching or semantic guessing in its core gates to ensure test results are 100% reproducible.
+- **Config Precedence:** A committed `aqua_config.py` takes precedence over `AQUA_*` environment variables.
+- **Reporting:** Reports are static, local files (`latest.json`, `history.jsonl`, `dashboard.html`) with no server or authentication required.
+
 ## What this project is—and isn't
 
 **This project provides:** a reusable golden-anchor evaluation runner and pytest integration, configurable quality checks, optional semantic/LLM-assisted evaluation, run-level KPI/reporting, and a dashboard.
