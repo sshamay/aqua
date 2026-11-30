@@ -46,18 +46,46 @@ JUDGE = JudgeConfig(
 # ---------------------------------------------------------------------------
 # 4. Project-defined hallucination gate
 # ---------------------------------------------------------------------------
-# Called as hallucination_extractor(ai_output, tool_outputs). Return [] for a
-# consistent reply; return mismatch strings when the reply contradicts fetched
-# data. Set this to None (or omit it) to disable the gate.
-_STATUS_CLAIM = re.compile(r"\bstatus\b[^.]*\bis\s+([A-Za-z]+)\b", re.IGNORECASE)
+# Called as hallucination_extractor(ai_output, tool_outputs). Return [] when
+# the reply is consistent with the fetched data; return mismatch strings when
+# it contradicts it. Set this to None (or omit it) to disable the gate.
+#
+# This checker is deliberately domain-specific: it fact-checks order status
+# claims against lookup_order output without requiring one exact reply string.
+_STATUS_WORDS = ("shipped", "delivered", "processing", "pending", "cancelled")
+_STATUS_PHRASES = {
+    "on its way": "shipped",
+    "in transit": "shipped",
+    "being prepared": "processing",
+}
+_DENIAL_PHRASES = (
+    "no order",
+    "did not order",
+    "do not have an order",
+    "not found",
+    "cannot find",
+)
 
 
 def hallucination_extractor(ai_output, tool_outputs):
-    match = _STATUS_CLAIM.search(ai_output or "")
-    if not match:
+    text = (ai_output or "").lower()
+    actual = (tool_outputs.get("lookup_order") or {}).get("status")
+    if not actual:
         return []
 
-    actual = (tool_outputs.get("lookup_order") or {}).get("status")
-    if actual and match.group(1).lower() != str(actual).lower():
-        return [f"claimed status {match.group(1)!r} != fetched {actual!r}"]
-    return []
+    issues = []
+
+    if any(phrase in text for phrase in _DENIAL_PHRASES):
+        issues.append("reply denies the order exists although lookup_order returned a status")
+
+    claimed = {word for word in _STATUS_WORDS if re.search(rf"\b{word}\b", text)}
+    for phrase, canonical in _STATUS_PHRASES.items():
+        if phrase in text:
+            claimed.add(canonical)
+
+    if claimed and actual not in claimed:
+        issues.append(f"status claim(s) {sorted(claimed)} != fetched {actual!r}")
+    if not claimed and not issues:
+        issues.append("reply does not state a recognizable order status")
+
+    return issues

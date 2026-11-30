@@ -34,16 +34,23 @@ reports/dashboard.html
 
 | File | Purpose |
 |---|---|
-| `aqua_config.py` | Paths, thresholds, disabled judge, demo hallucination extractor |
+| `aqua_config.py` | Paths, thresholds, disabled judge, domain-specific fact check |
 | `tests/conftest.py` | Only the required `ai_assistant` fixture |
 | `tests/example_assistant.py` | Demo stub agent and trace collector |
-| `tests/data/golden_anchor.json` | One case covering answer, tools, and trace evidence |
+| `tests/data/golden_anchor.json` | One case checking order id, tools, trace evidence, factual consistency |
 | `tests/test_golden_anchor.py` | Thin pytest entry point using AQuA's runner |
 | `requirements.txt` | Installs pytest and this repository's AQuA package |
 
-`aqua_config.py` demonstrates all four config areas: paths, thresholds, the
-LLM-judge settings (disabled here), and a project-defined hallucination
-extractor that compares the claimed order status with `tool_outputs`.
+This example deliberately avoids asserting one exact sentence. It checks that
+the reply mentions the order id, the right tool was called with the right
+parameter, the right document was retrieved, and the status claim in the reply
+matches `tool_outputs`. `aqua_config.py` demonstrates all four config areas:
+paths, thresholds, judge settings (disabled here), and a project-defined
+hallucination extractor.
+
+The extractor accepts paraphrases like `"has already shipped"` or `"is on its
+way"`, and flags wrong statuses, missing status claims, or denials that the
+order exists.
 
 ## Adapting it
 
@@ -51,11 +58,14 @@ extractor that compares the claimed order status with `tool_outputs`.
    you need in `tests/conftest.py` is `ai_assistant`, and the object it returns
    must expose `process_user_query(user_input)` and
    `trace_collector.get_trace_logs()`.
-2. Edit `tests/data/golden_anchor.json` with your own scenarios.
+2. Edit `tests/data/golden_anchor.json` with your own scenarios. Prefer
+   keywords, tool calls, and retrieved evidence over exact reply sentences.
 3. Keep `retrieved_context` as a list. `required_documents` are matched by exact
    membership.
+4. Replace `_STATUS_WORDS`, `_STATUS_PHRASES`, and `_DENIAL_PHRASES` in
+   `aqua_config.py` with the factual claims your own domain needs to check.
 
 The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic;
-the hallucination extractor is enabled and passes because the reply matches the
-fetched order status. See the root [README](../../README.md) for the full config
-reference.
+the hallucination extractor is enabled and passes because the reply’s status
+claim matches the fetched order status. See the root
+[README](../../README.md) for the full config reference.
