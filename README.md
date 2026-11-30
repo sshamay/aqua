@@ -151,19 +151,24 @@ built-in defaults:
 The plugin loads `aqua_config.py` automatically from the pytest rootdir, or from
 the path in `AQUA_CONFIG`. The file controls only framework configuration:
 
-| Knob | What it controls | If omitted | Other override |
-|------|------------------|------------|----------------|
-| `CASES_PATH` | Golden-anchor cases JSON | `AQUA_CASES` env, then `tests/data/golden_anchor.json` | `--aqua-cases` CLI option |
-| `DATA_DIR` | Raw data dir used by `load_cases()` | `AQUA_DATA_DIR` env, then `tests/data` | environment variable |
-| `REPORT_DIR` | Run reports and dashboard dir | `AQUA_REPORT_DIR` env, then `reports` | environment variable |
-| `THRESHOLDS` | Semantic, judge-pass, and aggregate case gates | framework defaults below | `aqua_thresholds` fixture |
-| `JUDGE` | LLM judge provider/model/settings | `AQUA_JUDGE_*` env vars; judge disabled by default | `aqua_judge_config` fixture |
-| `hallucination_extractor` | Project-defined rule for detecting contradictions between reply and fetched data | gate disabled | `aqua_hallucination_extractor` fixture |
+| Knob | What it controls | Fallback when omitted |
+|------|------------------|-----------------------|
+| `CASES_PATH` | Golden-anchor cases JSON | `--aqua-cases`, then `AQUA_CASES`, then `tests/data/golden_anchor.json` |
+| `DATA_DIR` | Raw data dir used by `load_cases()` | `AQUA_DATA_DIR`, then `tests/data` |
+| `REPORT_DIR` | Run reports and dashboard dir | `AQUA_REPORT_DIR`, then `reports` |
+| `THRESHOLDS` | Semantic, judge-pass, and aggregate case gates | framework defaults below |
+| `JUDGE` | LLM judge provider/model/settings | `AQUA_JUDGE_*`; judge disabled by default |
+| `hallucination_extractor` | Project-defined rule for detecting contradictions between reply and fetched data | gate disabled |
 
 Path knobs from `aqua_config.py` are applied only when the corresponding
 `AQUA_*` environment variable is not already set. `JUDGE` from the config file
-takes precedence over `AQUA_JUDGE_*` environment variables. Pytest fixtures in
-your project's `conftest.py` can override any configuration knob.
+takes precedence over `AQUA_JUDGE_*` environment variables.
+
+```python
+# Advanced pytest users can override these plugin fixtures in
+# tests/conftest.py instead of using aqua_config.py:
+# aqua_thresholds, aqua_judge_config, aqua_hallucination_extractor
+```
 
 #### Threshold fields
 
@@ -178,12 +183,11 @@ your project's `conftest.py` can override any configuration knob.
 A case's own `threshold` field overrides only `THRESHOLDS.default_case` for
 that case. It does not override `expected_outcome_semantic` or
 `llm_judge_pass`. Without `aqua_config.py`, these three thresholds stay at the
-defaults above unless you override the `aqua_thresholds` fixture in
-`conftest.py`.
+defaults above.
 
-This table is the **complete** configuration surface — every tunable knob.
-Two things deliberately stay **outside** the file because they are code/data,
-not configuration: the SUT itself (`ai_assistant` fixture in
+The configuration table above is the **complete** configuration surface — every
+tunable knob. Two things deliberately stay **outside** the file because they
+are code/data, not configuration: the SUT itself (`ai_assistant` fixture in
 `tests/conftest.py`) and the golden-anchor cases JSON.
 
 ### 3. Write the golden-anchor test file
@@ -229,9 +233,8 @@ parametrization), and at the end of the session writes the KPI run report
 
 The judge is disabled by default, keeping the suite offline and deterministic.
 Configure it in `aqua_config.py` as `JUDGE = JudgeConfig(...)` (see the
-template), or via `AQUA_JUDGE_*` env vars, or by overriding the
-`aqua_judge_config` fixture. The precedence is: host `aqua_config.JUDGE` >
-env vars > framework defaults.
+template), or via `AQUA_JUDGE_*` env vars. The precedence is: host
+`aqua_config.JUDGE` > env vars > framework defaults.
 
 | Env var | Default | Meaning |
 |---------|---------|---------|
@@ -268,7 +271,7 @@ disabling the judge.
 ## Thresholds
 
 Evaluation gates are tuned with `aqua.config.Thresholds` (set `THRESHOLDS` in
-your `aqua_config.py`; the `aqua_thresholds` fixture applies them). Defaults:
+your `aqua_config.py`). Defaults:
 
 | Threshold | Default | Meaning |
 |-----------|---------|---------|
