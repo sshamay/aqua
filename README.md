@@ -12,6 +12,7 @@ This repository contains the **Golden Anchor testing component of the broader AQ
 
 - [What it does](#what-it-does)
 - [How it works](#how-it-works)
+- [Setup checklist](#setup-checklist)
 - [Evaluation checks](#evaluation-checks)
 - [Tracing & execution evidence](#tracing--execution-evidence)
 - [Install](#install)
@@ -21,7 +22,7 @@ This repository contains the **Golden Anchor testing component of the broader AQ
 - [Results and quality gates](#results-and-quality-gates)
 - [Reports](#reports)
 - [CI/CD integration](#cicd-integration)
-- [Using AQuA with multiple AI agents](#using-aqua-with-multiple-agents)
+- [Using AQuA with multiple AI agents](#using-aqua-with-multiple-ai-agents)
 - [What this project is—and isn't](#what-this-project-isand-isnt)
 - [Further reading](#further-reading)
 
@@ -66,6 +67,43 @@ For each case, AQuA:
 6. Records the evaluation in the run ledger and reports.
 
 The framework uses `PASSED` (`1.0`), `FAILED` (`0.0`), and `SKIPPED` (no score) check results. A missing evaluation/trace capability is not silently treated as a pass.
+
+## Setup checklist
+
+Use this as a quick map of what to add to your project. The links point to the
+detailed sections below. File names are examples; the fixture names and object
+contracts are what AQuA expects.
+
+> You do not modify the installed `aqua` package. Everything below lives in the
+> host project.
+
+### Required for a minimal working suite
+
+| # | What the user does | File / location | Required content | Details |
+|---:|---|---|---|---|
+| 1 | Install AQuA and pytest | `requirements.txt`, `pyproject.toml`, or venv | `pip install git+https://github.com/sshamay/aqua.git`; make sure `pytest` is installed | [Install](#install) |
+| 2 | Create golden-anchor cases | Default: `tests/data/golden_anchor.json` | JSON list of cases with `case_id`, `user_input`, and enabled checks | [Golden-anchor case format](#golden-anchor-case-format), [Case fields](#case-fields) |
+| 3 | Provide the `ai_assistant` fixture | `tests/conftest.py` | `@pytest.fixture def ai_assistant(): return MyAssistant()` | [Expose your AI agent](#2-expose-your-ai-agent-through-a-pytest-fixture) |
+| 4 | Implement the assistant adapter | Example: `my_project/assistant.py` | Class with `process_user_query(user_input)` | [Expose your AI agent](#2-expose-your-ai-agent-through-a-pytest-fixture) |
+| 5 | Expose a trace collector | Example: `my_project/tracing.py`, or inside `tests/conftest.py` | Object with `get_trace_logs()` returning `executed_tools`, `executed_tool_calls`, `tool_outputs`, and `retrieved_context` | [Tracing & execution evidence](#tracing--execution-evidence) |
+| 6 | Add a golden-anchor pytest entry point | Any `test_*.py`, e.g. `tests/ai_assistant/test_golden_anchor_eval.py` | Thin test using `run_golden_anchor_case()` and `assert_golden_anchor()` | [Add the pytest test entry](#3-add-the-pytest-test-entry) |
+| 7 | Run the suite | Terminal / CI command | `pytest tests/ai_assistant/test_golden_anchor_eval.py` | [Run the tests](#4-run-the-tests) |
+
+### Optional / conditional / advanced
+
+| # | What the user does | File / location | When needed | Details |
+|---:|---|---|---|---|
+| 8 | Copy AQuA config template | Project root `aqua_config.py` | To customize paths, thresholds, judge, or hooks in one place | [Optional configuration](#optional-configuration) |
+| 9 | Add `hallucination_extractor` | `aqua_config.py` | When the project wants to define hallucination for its own domain | [Hallucination check](#hallucination-check-project-defined) |
+| 10 | Instrument tool calls | Assistant/tool-calling code | When cases use `required_tools` or `forbidden_tools` | [Tracing & execution evidence](#tracing--execution-evidence), [What to capture](#what-to-capture) |
+| 11 | Capture retrieved context | RAG/retrieval code or trace collector | When cases use `required_documents` or judge grounding | [What to capture](#what-to-capture), [Example trace](#example-trace) |
+| 12 | Tune thresholds | `aqua_config.py` or per-case `threshold` | When reports show false failures or false passes | [Thresholds](#thresholds) |
+| 13 | Enable the LLM judge | `aqua_config.py` or `AQUA_JUDGE_*` env vars | When semantic comparison cannot decide valid domain-specific answers | [LLM judge](#llm-judge) |
+| 14 | Add structured-output validation | User project code / `tests/conftest.py` | When the assistant must return validated JSON | [Evaluation checks](#evaluation-checks), `response_model` note |
+| 15 | Customize paths | `aqua_config.py`, env vars, or `--aqua-cases` | When not using default cases/data/report paths | [Optional configuration](#optional-configuration), [Run the tests](#4-run-the-tests) |
+| 16 | Use local folder install | Vendor folder inside the user project | When the user wants a copied/vendored install instead of GitHub install | [Quick-and-dirty local folder install](#quick-and-dirty-local-folder-install) |
+| 17 | Add CI/CD quality gate | `.github/workflows/*.yml` or other CI config | To run AQuA automatically in pipelines | [CI/CD integration](#cicd-integration) |
+| 18 | Test multiple agents | `tests/conftest.py` | When the same golden-anchor suite should run against several agents | [Using AQuA with multiple AI agents](#using-aqua-with-multiple-ai-agents) |
 
 ## Evaluation checks
 
