@@ -12,6 +12,74 @@ For the broader architecture and rationale behind AQuA, see
 It ships as a pytest plugin, so once installed it auto-registers the harness in
 any project. No host-project code or config leaks into the framework.
 
+## What AQuA actually checks
+
+AQuA runs one golden-anchor case at a time:
+
+1. It calls `ai_assistant.process_user_query(user_input)`.
+2. It reads `ai_assistant.trace_collector.get_trace_logs()`.
+3. It runs only the checks enabled by fields in that case, plus configured hooks.
+4. It averages the numeric check scores and compares the average with the case
+   `threshold`, or with `THRESHOLDS.default_case` when the case has no threshold.
+
+Each check returns `PASSED` (`1.0`), `FAILED` (`0.0`), or `SKIPPED` (no score):
+
+- Average >= threshold → `RELEASE` and the pytest case passes.
+- Average < threshold → `ESCALATE_TO_HITL` and the pytest case fails.
+- Any `SKIPPED` check while other checks produced numeric scores → `MISSING_COVERAGE` until the missing field/instrumentation is fixed.
+- No numeric scores at all → `NO_TESTS_RUN`.
+
+| Stage | Enabled by | What it checks |
+|-------|------------|----------------|
+| `structural_compliance` | a `response_model` configured on the evaluator class (not a case field) | Output is valid JSON that satisfies the Pydantic model/schema |
+| `execution_path` | `required_documents` | Required documents appear in `retrieved_context` from the trace |
+| `content_rules` | `required_keywords` / `forbidden_keywords` | Required phrases appear in the reply; forbidden phrases do not |
+| `agent_logic` | `required_tools` / `forbidden_tools` | Required tools were called with expected parameters; forbidden tools were not called |
+| `expected_outcome` | `expected_outcome` | Exact normalized match first, then JSON structure match, then built-in semantic similarity |
+| `llm_judge` | judge configured + cheap layers could not decide | Groundedness/completeness against the golden answer and retrieved context |
+| `hallucination_check` | `hallucination_extractor` configured + `tool_outputs` non-empty | Project-defined contradictions between the reply and fetched data |
+| Final confidence gate | always | Average score vs `threshold`; produces `RELEASE`, `ESCALATE_TO_HITL`, `MISSING_COVERAGE`, or `NO_TESTS_RUN` |
+
+### Choosing fields in a golden-anchor case
+
+Add only the fields that matter for the behavior you want to pin down:
+
+- `required_keywords` / `forbidden_keywords`: literal phrases that must or must not appear.
+- `required_tools` / `forbidden_tools`: tool-use correctness. Add `parameters` when exact values matter; use `"__ANY__"` when the key must exist but the value is dynamic.
+- `required_documents`: retrieval correctness for RAG-style assistants.
+- `expected_outcome`: you have a golden answer and want exact/JSON/semantic comparison. Include a non-empty value; an empty value is treated as missing coverage.
+- `threshold`: this case needs a stricter or looser final gate than the default `0.9`.
+- `simulated_output`: you are deliberately testing the evaluator itself, such as injecting a false number to prove the hallucination gate catches it.
+
+### Short example
+
+```json
+{
+  "case_id": "WEATHER-001",
+  "scenario": "Weather answer uses the weather tool and mentions the location",
+  "user_input": "What is the weather near Denver?",
+  "required_keywords": ["weather", "near Denver"],
+  "forbidden_keywords": ["earthquake"],
+  "required_tools": [
+    {"name": "weather", "parameters": {"city": "Denver"}}
+  ],
+  "forbidden_tools": ["earthquakes"],
+  "expected_outcome": "Weather observations near Denver.",
+  "threshold": 0.9
+}
+```
+
+This case runs `content_rules`, `agent_logic`, and `expected_outcome`. If your
+project registers a hallucination extractor and the trace contains
+`tool_outputs`, it also runs `hallucination_check`. If all active checks pass,
+the average is `1.0`, so the case is `RELEASE`. Any single failed check drops
+the average below `0.9`, so the case is `ESCALATE_TO_HITL` and pytest fails.
+
+Start simple: no judge and default thresholds. Tune thresholds only when the
+reports show false passes or false failures, and enable the judge only when the
+cheap semantic layer cannot decide valid domain-specific answers. See
+[Thresholds](#thresholds) and [Judge configuration](#judge-configuration) below.
+
 ## Installation
 
 Install `aqua` from its standalone repository. This keeps the framework separate
@@ -235,6 +303,22 @@ Provider defaults for `base_url` / `api_key` (only the model is always required)
 | `aihorde` | `https://oai.aihorde.net/v1` | `0000000000` (anonymous) |
 | `ollama` | `http://localhost:11434/v1` | `ollama` |
 
+### Do you need the LLM judge?
+
+Start with it disabled. It runs only after exact match, JSON structure match,
+and semantic similarity fail for `expected_outcome`; it does not rescue failed
+keyword, tool, or hallucination checks.
+
+Enable it when:
+
+- Valid answers are phrased differently enough to fail semantic similarity.
+- Correctness depends on groundedness in `retrieved_context` or completeness against a longer golden answer.
+- Your domain vocabulary makes word-overlap similarity unreliable.
+
+Do not enable it when the case is already covered by deterministic checks, or
+when you need a fully offline/deterministic suite. It adds model/provider setup,
+network calls, cost, and some non-determinism.
+
 The judge talks to any OpenAI-compatible `/chat/completions` endpoint. When it
 is disabled or underconfigured, the evaluators fail closed (semantic similarity
 fallback only). Unknown provider names raise `ValueError` instead of silently
@@ -252,6 +336,16 @@ your `aqua_config.py`). Defaults:
 | `default_case` | `0.9` | Aggregate confidence below which a case fails / escalates to HITL (used when the case JSON has no `threshold`) |
 
 A case's own `threshold` field overrides `default_case` for that case.
+
+### When to tune thresholds
+
+Keep the defaults until run reports show a real mismatch with human judgment:
+
+- Good answers failing as `ESCALATE_TO_HITL`: lower that case's `threshold`, or lower `default_case` globally.
+- Bad answers passing as `RELEASE`: raise that case's `threshold`, or raise `default_case` globally.
+- A failure reason like `Semantic similarity 0.52 below threshold 0.6` where the answer is actually acceptable: lower `expected_outcome_semantic`, or enable the LLM judge.
+- Unrelated answers passing the semantic comparison: raise `expected_outcome_semantic`.
+- Judge verdicts too strict or too lenient: tune `llm_judge_pass`. This setting matters only when the judge is enabled.
 
 ## Hallucination gate
 
