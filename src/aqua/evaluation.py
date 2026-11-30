@@ -116,9 +116,9 @@ def _as_context_list(value):
 _WORD_RE = re.compile(r"[a-z0-9']+")
 _EMBED_DIM = 512
 # Small built-in English stopword set so content words dominate the semantic
-# vector (e.g. "no earthquakes near Denver" and "no recent earthquakes near
-# Denver" both surface the content words earthquakes/near/denver). Kept minimal
-# so the framework stays shippable and fully dependency-free.
+# vector (e.g. "no results for order A-123" and "no order A-123 results" both
+# surface the content words results/order/a/123). Kept minimal so the framework
+# stays shippable and fully dependency-free.
 _STOPWORDS = frozenset(
     {
         "a", "an", "the", "and", "or", "but", "of", "to", "in", "on", "at",
@@ -230,7 +230,7 @@ class AQuAEvaluators:
     """
 
     # Pluggable project hook: callable(ai_output, tool_outputs) -> list[str] of
-    # number-claim mismatches between the reply and the raw fetched data. The
+    # claim mismatches between the reply and the raw fetched data. The
     # hallucination gate (evaluate_hallucination_consistency) only runs when a
     # project registers one. None keeps the framework portable.
     hallucination_extractor = None
@@ -490,12 +490,12 @@ class AQuAEvaluators:
     @staticmethod
     def evaluate_hallucination_consistency(ai_output, trace_logs):
         """
-        Generic gate: numbers in the reply must match the raw fetched data.
+        Generic gate: claims in the reply must match the raw fetched data.
 
         Uses the project-registered ``hallucination_extractor`` to enumerate
-        mismatches (e.g. an earthquake count or strongest magnitude that does
-        not appear in ``tool_outputs``). Skipped by run_case when no extractor
-        is configured or nothing was fetched.
+        mismatches (e.g. a stated status or count that contradicts
+        ``tool_outputs``). Skipped by run_case when no extractor is configured
+        or nothing was fetched.
         """
         extractor = AQuAEvaluators.hallucination_extractor
         mismatches = extractor(ai_output, (trace_logs or {}).get("tool_outputs") or {})
@@ -504,7 +504,7 @@ class AQuAEvaluators:
                 "check_name": "hallucination_check",
                 "status": "FAILED",
                 "score": 0.0,
-                "reason": "Reply numbers contradict fetched data: " + "; ".join(mismatches),
+                "reason": "Reply claims contradict fetched data: " + "; ".join(mismatches),
             }
         return {"check_name": "hallucination_check", "status": "PASSED", "score": 1.0}
 

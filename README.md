@@ -24,6 +24,7 @@ This repository contains the **Golden Anchor testing component of the broader AQ
 - [CI/CD integration](#cicd-integration)
 - [Using AQuA with multiple AI agents](#using-aqua-with-multiple-ai-agents)
 - [What this project is—and isn't](#what-this-project-isand-isnt)
+- [Limitations and known issues](#limitations-and-known-issues)
 - [Further reading](#further-reading)
 
 ## What it does
@@ -499,6 +500,12 @@ def ai_assistant(request):
 **This project provides:** a reusable golden-anchor evaluation runner and pytest integration, configurable quality checks, optional semantic/LLM-assisted evaluation, run-level KPI/reporting, and a dashboard.
 
 **This project does not claim to be the full AQuA framework.** The broader AQuA approach covers the architecture and quality-engineering practices for AI applications; this repository implements a specific testing capability within that larger approach. It also does not replace your application's own integration, security, performance, observability, or domain-specific testing.
+
+## Limitations and known issues
+
+AQuA is a golden-anchor evaluation layer, not a full AI quality platform. The host project owns the assistant, trace fidelity, golden dataset, domain-specific hallucination definition, and HITL workflow. Evaluation is limited by the evidence your adapter records; missing checks are excluded from confidence rather than silently treated as passes.
+
+See [docs/LIMITATIONS.md](docs/LIMITATIONS.md) for the full list of scope boundaries, contract limits, reporting constraints, expected adversarial failures, and historical validation notes.
 
 ## Further reading
 

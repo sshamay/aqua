@@ -89,15 +89,15 @@ JUDGE = JudgeConfig(
 # data does not support. Adapt the regexes + data keys to YOUR reply format.
 import re
 
-_NUMBER_CLAIM = re.compile(r"(\d+)\s+(\w+)")  # e.g. "5 earthquakes", "3 results"
+_NUMBER_CLAIM = re.compile(r"(\d+)\s+(\w+)")  # e.g. "5 results", "3 matches"
 
 
 def hallucination_extractor(ai_output, tool_outputs):
     """List number claims in the reply that the fetched data contradicts.
 
     This demo compares each "N word" claim against the matching key in
-    tool_outputs (e.g. tool_outputs['earthquakes'] == ['…', '…']). A real
-    extractor encodes the exact claims your summarize() step can make.
+    tool_outputs (e.g. tool_outputs['search'] == ['…', '…']). A real extractor
+    encodes the exact claims your response-formatting step can make.
     """
     issues = []
     text = (ai_output or "").lower()

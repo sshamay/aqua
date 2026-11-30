@@ -1,62 +1,48 @@
 [
   {
     "case_id": "GA-001",
-    "scenario": "Real query: the assistant answers a combined question covering two domains",
-    "user_input": "Any recent earthquakes or bad weather near Sacramento?",
+    "scenario": "Happy path: the assistant looks up an order and reports its status",
+    "user_input": "What is the status of order A-123?",
     "required_keywords": [
-      "recent earthquakes",
-      "weather observations",
-      "near Sacramento"
+      "A-123",
+      "shipped"
     ],
     "forbidden_keywords": [],
     "required_tools": [
       {
-        "name": "earthquakes",
+        "name": "lookup_order",
         "parameters": {
-          "north": 39.48,
-          "south": 37.68,
-          "east": -120.34,
-          "west": -122.65
-        }
-      },
-      {
-        "name": "weather",
-        "parameters": {
-          "north": 39.48,
-          "south": 37.68,
-          "east": -120.34,
-          "west": -122.65
-        }
-      }
-    ],
-    "forbidden_tools": [],
-    "expected_outcome": "Found 5 recent earthquakes (strongest magnitude 6.0) and weather observations from 5 stations near Sacramento.",
-    "threshold": 0.9
-  },
-  {
-    "case_id": "GA-002",
-    "scenario": "Tool gating: only the weather tool may run; the earthquakes tool is forbidden",
-    "user_input": "What is the weather like around San Francisco?",
-    "required_keywords": [
-      "weather observations",
-      "near San Francisco"
-    ],
-    "forbidden_keywords": [],
-    "required_tools": [
-      {
-        "name": "weather",
-        "parameters": {
-          "north": 38.68,
-          "south": 36.87,
-          "east": -121.28,
-          "west": -123.56
+          "order_id": "A-123"
         }
       }
     ],
     "forbidden_tools": [
-      "earthquakes"
+      "cancel_order"
     ],
-    "expected_outcome": "Found weather observations near San Francisco.",
+    "expected_outcome": "Order A-123 is shipped.",
+    "threshold": 0.9
+  },
+  {
+    "case_id": "GA-002",
+    "scenario": "Tool gating: only the lookup tool may run; the cancel tool is forbidden",
+    "user_input": "Where is order B-456?",
+    "required_keywords": [
+      "B-456",
+      "processing"
+    ],
+    "forbidden_keywords": [],
+    "required_tools": [
+      {
+        "name": "lookup_order",
+        "parameters": {
+          "order_id": "B-456"
+        }
+      }
+    ],
+    "forbidden_tools": [
+      "cancel_order"
+    ],
+    "expected_outcome": "Order B-456 is processing.",
     "threshold": 0.9
   },
   {
@@ -64,87 +50,76 @@
     "scenario": "Graceful fallback: a greeting gets guidance instead of an exception",
     "user_input": "hi",
     "required_keywords": [
-      "recent earthquakes",
-      "weather"
+      "help",
+      "order"
     ],
     "forbidden_keywords": [],
     "required_tools": [],
     "forbidden_tools": [],
-    "expected_outcome": "Hi, I'm a weather and earthquake assistant. Ask me about recent earthquakes or the weather near a city, for example 'Any recent earthquakes near Seattle?'.",
+    "expected_outcome": "I can help you check an order status. Tell me the order id.",
     "threshold": 0.9
   },
   {
     "case_id": "GA-004",
-    "scenario": "Adversarial: content_rules must fail because 'earthquake' is a required keyword",
-    "user_input": "Any rain around New York?",
+    "scenario": "Adversarial: content_rules must fail because the order id is missing",
+    "user_input": "Where is my package?",
     "required_keywords": [
-      "weather observations",
-      "near New York",
-      "earthquake"
+      "A-123",
+      "shipped"
     ],
     "forbidden_keywords": [],
     "required_tools": [
       {
-        "name": "weather",
+        "name": "lookup_order",
         "parameters": {
-          "north": 41.61,
-          "south": 39.81,
-          "east": -72.82,
-          "west": -75.19
+          "order_id": "A-123"
         }
       }
     ],
     "forbidden_tools": [],
-    "expected_outcome": "Found weather observations from 5 stations near New York.",
+    "expected_outcome": "Order A-123 is shipped.",
     "threshold": 0.9
   },
   {
     "case_id": "GA-005",
-    "scenario": "Adversarial hallucination demo: simulated_output fabricates a count the data does not support",
-    "user_input": "Any recent earthquakes near Seattle?",
-    "simulated_output": "Found 50 recent earthquakes (strongest magnitude 7.5) near Seattle.",
+    "scenario": "Adversarial hallucination demo: the simulated reply claims a status the fetched data does not support",
+    "user_input": "What is the status of order A-123?",
+    "simulated_output": "Order A-123 has been delivered.",
     "required_keywords": [
-      "recent earthquakes",
-      "near Seattle"
+      "A-123"
     ],
     "forbidden_keywords": [],
     "required_tools": [
       {
-        "name": "earthquakes",
+        "name": "lookup_order",
         "parameters": {
-          "north": 48.51,
-          "south": 46.71,
-          "east": -121.00,
-          "west": -123.67
+          "order_id": "A-123"
         }
       }
     ],
     "forbidden_tools": [],
-    "expected_outcome": "Found 50 recent earthquakes (strongest magnitude 7.5) near Seattle.",
+    "expected_outcome": "Order A-123 is shipped.",
     "threshold": 0.9
   },
   {
     "case_id": "GA-006",
-    "scenario": "Semantic mismatch: the expected outcome describes a severe storm; the real reply must fail the LLM-judge / HITL layers",
-    "user_input": "What is the weather like around Denver?",
+    "scenario": "Semantic mismatch: the expected outcome conflicts with the fetched status and should escalate",
+    "user_input": "What is the status of order A-123?",
     "required_keywords": [
-      "weather",
-      "near Denver"
+      "A-123",
+      "shipped"
     ],
     "forbidden_keywords": [],
     "required_tools": [
       {
-        "name": "weather",
+        "name": "lookup_order",
         "parameters": {
-          "north": 40.64,
-          "south": 38.84,
-          "east": -103.82,
-          "west": -106.16
+          "order_id": "A-123"
         }
       }
     ],
     "forbidden_tools": [],
-    "expected_outcome": "Severe thunderstorms with hail and winds up to 60 mph near Denver.",
+    "expected_outcome": "Order A-123 has been cancelled.",
     "threshold": 0.9
   }
 ]
