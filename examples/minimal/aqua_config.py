@@ -86,10 +86,11 @@ JUDGE = JudgeConfig(
 # Omit this function (or set it to None) to disable the gate. If configured,
 # return [] for a consistent reply; returning None is treated as no mismatches.
 #
-# This example adapts the shipped template to order-status claims. It accepts
-# paraphrases such as "has already shipped" and "is on its way", and compares
-# them with the `status` value in each fetched tool record. It deliberately does
-# NOT check tool invocation: required_tools/forbidden_tools are handled by the
+# This example adapts the shipped template to order-status claims. Every
+# recognized claim is compared with the `status` value in each fetched tool
+# record. Negated claims are checked too: "not shipped" contradicts a fetched
+# status of "shipped", while "not delivered" does not. It deliberately does NOT
+# check tool invocation: required_tools/forbidden_tools are handled by the
 # agent_logic gate, and missing status claims are left to the keyword/tool/
 # document gates.
 import re
@@ -100,25 +101,45 @@ _STATUS_PHRASES = {
     "in transit": "shipped",
     "being prepared": "processing",
 }
+_NEGATION = re.compile(
+    r"\b(?:not|never|no|hasn't|haven't|hadn't|isn't|wasn't|aren't|weren't|doesn't|didn't)\b"
+    r"[^.!?;]{0,40}$"
+)
+
+
+def _claims(text):
+    """Yield (canonical_status, negated, matched_text) for each status claim."""
+    for word in _STATUS_WORDS:
+        for match in re.finditer(rf"\b{re.escape(word)}\b", text):
+            yield word, bool(_NEGATION.search(text[: match.start()])), match.group(0)
+    for phrase, canonical in _STATUS_PHRASES.items():
+        for match in re.finditer(rf"\b{re.escape(phrase)}\b", text):
+            yield canonical, bool(_NEGATION.search(text[: match.start()])), match.group(0)
 
 
 def hallucination_extractor(ai_output, tool_outputs):
     """List status claims in the reply that the fetched data contradicts."""
     text = (ai_output or "").lower()
-    claimed = {word for word in _STATUS_WORDS if re.search(rf"\b{word}\b", text)}
-    for phrase, canonical in _STATUS_PHRASES.items():
-        if phrase in text:
-            claimed.add(canonical)
+    claims = list(_claims(text))
+    if not claims:
+        return []
 
     issues = []
     for endpoint, data in (tool_outputs or {}).items():
         if not isinstance(data, dict):
             continue
         actual = data.get("status")
-        if actual is None or not claimed:
+        if actual is None:
             continue
-        if str(actual).lower() not in claimed:
-            issues.append(
-                f"{endpoint}: claimed status {sorted(claimed)} != fetched {actual!r}"
-            )
-    return issues
+        actual_norm = str(actual).lower()
+        for claimed, negated, matched in claims:
+            if negated:
+                if claimed == actual_norm:
+                    issues.append(
+                        f"{endpoint}: reply says 'not {matched}' but fetched status is {actual!r}"
+                    )
+            elif claimed != actual_norm:
+                issues.append(
+                    f"{endpoint}: reply claims {claimed!r} but fetched status is {actual!r}"
+                )
+    return list(dict.fromkeys(issues))

@@ -51,10 +51,13 @@ matches `tool_outputs`.
 thresholds, and judge settings are unchanged; the judge is disabled, and the
 hallucination extractor is this project's own definition of a contradiction.
 
-The extractor accepts paraphrases like `"has already shipped"` or `"is on its
-way"`, and flags status claims that contradict a `status` value in
-`tool_outputs`. It does not check tool invocation — `agent_logic` already does
-that, and missing claims are handled by the keyword/tool/document gates.
+The extractor recognizes `shipped`, `delivered`, `processing`, `pending`, and
+`cancelled`, plus paraphrases like `"on its way"` and `"being prepared"`. It
+flags a status that contradicts the fetched `status` value, a negated true claim
+such as `"not shipped"` when the fetch says `shipped`, and mixed claims where
+one of the statuses is wrong. It does not check tool invocation — `agent_logic`
+already does that — and missing status claims are handled by the
+keyword/tool/document gates.
 
 ## Adapting it
 

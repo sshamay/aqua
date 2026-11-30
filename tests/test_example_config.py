@@ -49,6 +49,23 @@ def test_example_extractor_rejects_wrong_status():
 
 
 @pytest.mark.unit
+def test_example_extractor_rejects_negated_fetched_status():
+    issues = extract("Your order has not shipped.", FETCHED)
+    assert issues and "not shipped" in issues[0]
+
+
+@pytest.mark.unit
+def test_example_extractor_accepts_negation_of_other_status():
+    assert extract("Your order has not been delivered.", FETCHED) == []
+
+
+@pytest.mark.unit
+def test_example_extractor_rejects_mixed_status_claims():
+    issues = extract("Your order has shipped and been delivered.", FETCHED)
+    assert issues and "delivered" in issues[0]
+
+
+@pytest.mark.unit
 def test_example_extractor_does_not_depend_on_endpoint_name():
     other_endpoint = {"order_lookup": {"status": "shipped"}}
     assert extract("Order A-123 has already shipped.", other_endpoint) == []
