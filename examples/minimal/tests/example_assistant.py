@@ -35,4 +35,4 @@ class ExampleAssistant:
             retrieved_context=["order-A-123-status"],
             tool_outputs={"lookup_order": {"status": "shipped"}},
         )
-        return "Order A-123 is shipped."
+        return "Order status for A-123 is shipped."

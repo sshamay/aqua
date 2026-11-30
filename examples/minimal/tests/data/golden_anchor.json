@@ -10,7 +10,7 @@
     ],
     "forbidden_tools": ["cancel_order"],
     "required_documents": ["order-A-123-status"],
-    "expected_outcome": "Order A-123 is shipped.",
+    "expected_outcome": "Order status for A-123 is shipped.",
     "threshold": 1.0
   }
 ]

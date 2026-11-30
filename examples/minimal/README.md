@@ -34,12 +34,16 @@ reports/dashboard.html
 
 | File | Purpose |
 |---|---|
-| `aqua_config.py` | Explicit offline config: judge disabled, default paths |
+| `aqua_config.py` | Paths, thresholds, disabled judge, demo hallucination extractor |
 | `tests/conftest.py` | Only the required `ai_assistant` fixture |
 | `tests/example_assistant.py` | Demo stub agent and trace collector |
 | `tests/data/golden_anchor.json` | One case covering answer, tools, and trace evidence |
 | `tests/test_golden_anchor.py` | Thin pytest entry point using AQuA's runner |
 | `requirements.txt` | Installs pytest and this repository's AQuA package |
+
+`aqua_config.py` demonstrates all four config areas: paths, thresholds, the
+LLM-judge settings (disabled here), and a project-defined hallucination
+extractor that compares the claimed order status with `tool_outputs`.
 
 ## Adapting it
 
@@ -51,6 +55,7 @@ reports/dashboard.html
 3. Keep `retrieved_context` as a list. `required_documents` are matched by exact
    membership.
 
-The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic.
-See the root [README](../../README.md) for optional judge and hallucination
-configuration.
+The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic;
+the hallucination extractor is enabled and passes because the reply matches the
+fetched order status. See the root [README](../../README.md) for the full config
+reference.
