@@ -35,6 +35,15 @@ def test_example_extractor_rejects_wrong_status():
 
 
 @pytest.mark.unit
-def test_example_extractor_rejects_missing_claim_and_denial():
-    assert extract("Thanks for reaching out.", FETCHED)
-    assert extract("User did not order that at all.", FETCHED)
+def test_example_extractor_does_not_depend_on_endpoint_name():
+    other_endpoint = {"order_lookup": {"status": "shipped"}}
+    assert extract("Order A-123 has already shipped.", other_endpoint) == []
+    assert extract("Order A-123 has been delivered.", other_endpoint)
+
+
+@pytest.mark.unit
+def test_example_extractor_leaves_missing_claims_to_other_gates():
+    # Coverage/completeness is not a hallucination: agent_logic, content_rules,
+    # and execution_path handle those gates.
+    assert extract("Thanks for reaching out.", FETCHED) == []
+    assert extract("User did not order that at all.", FETCHED) == []

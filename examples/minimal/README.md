@@ -49,8 +49,8 @@ paths, thresholds, judge settings (disabled here), and a project-defined
 hallucination extractor.
 
 The extractor accepts paraphrases like `"has already shipped"` or `"is on its
-way"`, and flags wrong statuses, missing status claims, or denials that the
-order exists.
+way"`, and flags status claims that contradict `tool_outputs`. It does not
+check tool invocation — `agent_logic` already does that.
 
 ## Adapting it
 
@@ -62,8 +62,8 @@ order exists.
    keywords, tool calls, and retrieved evidence over exact reply sentences.
 3. Keep `retrieved_context` as a list. `required_documents` are matched by exact
    membership.
-4. Replace `_STATUS_WORDS`, `_STATUS_PHRASES`, and `_DENIAL_PHRASES` in
-   `aqua_config.py` with the factual claims your own domain needs to check.
+4. Replace `_STATUS_WORDS` and `_STATUS_PHRASES` in `aqua_config.py` with the
+   factual claims your own domain needs to check.
 
 The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic;
 the hallucination extractor is enabled and passes because the reply’s status
