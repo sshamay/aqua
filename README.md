@@ -181,13 +181,18 @@ Run artifacts are written to `examples/minimal/reports/`.
 
 ### 1. Add a golden-anchor dataset
 
-AQuA ships a sample dataset. Locate it after installation:
+AQuA ships two golden-anchor artifacts with different jobs:
+
+- `src/aqua/sample_golden_anchor.json` — a broader **reference catalog** with six cases showing the case fields and how the major gates can be exercised. It is not runnable by itself; copy and adapt it.
+- [`examples/minimal/tests/data/golden_anchor.json`](examples/minimal/tests/data/golden_anchor.json) — a one-case **runnable example** paired with a stub assistant and config. Use it to see an end-to-end pass.
+
+Locate the installed reference catalog:
 
 ```bash
 python -c "import aqua, pathlib; print(pathlib.Path(aqua.__file__).parent / 'sample_golden_anchor.json')"
 ```
 
-Copy and customize the sample into the default location:
+Copy and customize it into the default location:
 
 ```text
 tests/data/golden_anchor.json
