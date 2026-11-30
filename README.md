@@ -216,29 +216,34 @@ A case's own `threshold` field overrides `default_case` for that case.
 
 ## Hallucination gate
 
-WHAT COUNTS AS A HALLUCINATION is defined by **you**, in the same one-place
-`aqua_config.py`. The framework only provides the mechanism: a case FAILS the
-`hallucination_check` gate when the extractor returns a non-empty list of
-contradictions between the assistant's reply and the data it actually fetched.
+AQuA does not decide what counts as a hallucination for your project. If you
+want the `hallucination_check` gate to run, define `hallucination_extractor`
+in your project's `aqua_config.py`. If you omit it, the gate is disabled.
 
-Set `hallucination_extractor` to a function:
+The function is called as:
 
 ```python
 def hallucination_extractor(ai_output, tool_outputs) -> list[str]:
     # ai_output     = the assistant's reply text (string)
     # tool_outputs  = raw data the trace recorded from the fetchers, keyed by endpoint
-    # return [] when the reply is consistent with the data, else a list of
-    # human-readable mismatch descriptions, e.g. ["count 50 != 3"]
+    # return [] when the reply is consistent with the fetched data
+    # return a non-empty list of mismatch descriptions when it is not
 ```
 
-- Empty list → the gate PASSES (no contradictions).
-- Non-empty list → the gate FAILS with the exact mismatches in the report.
-- Omit the function (or return `None`) → the gate is disabled.
+- Return `[]` → the gate PASSES (no contradictions).
+- Return a non-empty list → the gate FAILS with those exact mismatches in the report.
+- Return `None` or omit the function → the gate is disabled.
 
-The template ships a worked number-claim checker to adapt. Example: a reply
-"Found 50 matching records" when the fetched data has 3 → extractor returns
-`["50 matching records != 3"]` → `hallucination_check FAILED`. The gate only
-runs for cases that actually fetched data (`tool_outputs` non-empty).
+The example config ships a runnable sample number-claim checker. For example,
+with `tool_outputs={"records": [r1, r2, r3]}` and a reply `"Found 50 records"`,
+it returns:
+
+```python
+["50 records != fetched 3"]
+```
+
+which makes `hallucination_check` FAIL. The gate runs only when a
+`hallucination_extractor` is configured and `tool_outputs` is non-empty.
 
 ## Reports & CLI
 
