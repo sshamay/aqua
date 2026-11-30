@@ -1,9 +1,13 @@
-# AQuA — Golden-Anchor Evaluation Framework
+# AQuA — Golden Anchor Quality Gates
 
-A portable, project-agnostic AI quality-engineering toolkit for golden-anchor
-testing. It evaluates an AI assistant (the *system under test*) against a set
-of JSON "golden anchor" cases, using deterministic quality gates plus an
+A portable, project-agnostic quality-gating harness for AI assistants. This
+repository implements the golden-anchor evaluation slice of the broader AQuA
+architecture: it evaluates an AI assistant (the *system under test*) against a
+set of JSON "golden anchor" cases, using deterministic quality gates plus an
 optional LLM-as-a-judge, and produces KPI reports and an HTML dashboard.
+
+For the broader architecture and rationale behind AQuA, see
+[The AQuA Framework: Architecting Quality for AI Applications](https://medium.com/@shay.shamay/the-aqua-framework-architecting-quality-for-ai-applications-de61b533e406?sharedUserId=shay.shamay).
 
 It ships as a pytest plugin, so once installed it auto-registers the harness in
 any project. No host-project code or config leaks into the framework.
