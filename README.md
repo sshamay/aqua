@@ -29,20 +29,52 @@ This method is preferred because it:
 * Keeps your project structure clean (no extra framework folders to manage).
 * Updates cleanly with: `pip install --upgrade git+https://github.com/sshamay/aqua.git`
 
-### 2. Developer install
+### 2. Quick-and-dirty local folder install
+
+If you want to vendor/copy `aqua` into a project, copy the **whole standalone
+repository folder**, not just `src/aqua`, and install that folder with `pip`:
+
+```bash
+# Example: copy the repository into vendor/aqua
+mkdir -p vendor
+cp -R /path/to/aqua vendor/aqua
+
+# Normal install
+pip install ./vendor/aqua
+
+# Or editable install, if you plan to modify the vendored copy
+pip install -e ./vendor/aqua
+```
+
+Copying the whole folder preserves `pyproject.toml`, the pytest plugin entry
+point, the `aqua` CLI, and package data such as `sample_golden_anchor.json` and
+`aqua_config.example.py`.
+
+Copying only `src/aqua` is not recommended: imports may work if that directory
+is on `PYTHONPATH`, but the pytest plugin will not auto-register, the CLI will
+not be installed, and dependencies will not be managed by `pip`.
+
+### 3. Developer install
 
 If you are contributing to `aqua` itself or want to run its internal test suite:
 
 ```bash
 git clone https://github.com/sshamay/aqua.git
 cd aqua
+python -m venv .venv
+source .venv/bin/activate
 pip install -e ".[dev]"
+pytest
 ```
 
-Other option:
+This installs the package in editable mode and adds the development
+dependencies needed to run `aqua`'s own tests.
+
+### 4. From PyPI, when published
+
+Once the package is published under the confirmed PyPI name:
 
 ```bash
-# Once published to PyPI under the confirmed package name
 pip install aqua
 ```
 
