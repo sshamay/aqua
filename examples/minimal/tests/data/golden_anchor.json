@@ -1,0 +1,16 @@
+[
+  {
+    "case_id": "ORDER-001",
+    "scenario": "Order status answer uses the lookup tool and retrieved order record",
+    "user_input": "What is the status of order A-123?",
+    "required_keywords": ["A-123", "shipped"],
+    "forbidden_keywords": ["cancelled"],
+    "required_tools": [
+      {"name": "lookup_order", "parameters": {"order_id": "A-123"}}
+    ],
+    "forbidden_tools": ["cancel_order"],
+    "required_documents": ["order-A-123-status"],
+    "expected_outcome": "Order A-123 is shipped.",
+    "threshold": 1.0
+  }
+]

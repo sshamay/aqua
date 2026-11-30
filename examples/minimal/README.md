@@ -1,0 +1,54 @@
+# Minimal AQuA example
+
+This is a tiny, self-contained project that shows AQuA end to end without a real
+AI service. It uses a deterministic stand-in assistant, one golden-anchor case,
+and no network access or API keys.
+
+## Run it
+
+From this directory:
+
+```bash
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+python -m pip install -r requirements.txt
+pytest
+```
+
+Expected result:
+
+```text
+tests/test_golden_anchor.py::test_golden_anchor_case[ORDER-001] PASSED
+1 passed in 0.xxs
+```
+
+AQuA writes run artifacts to `reports/`:
+
+```text
+reports/latest.json
+reports/history.jsonl
+reports/dashboard.html
+```
+
+## What is in here
+
+| File | Purpose |
+|---|---|
+| `aqua_config.py` | Explicit offline config: judge disabled, default paths |
+| `tests/conftest.py` | The required `ai_assistant` fixture and a stub agent |
+| `tests/data/golden_anchor.json` | One case covering answer, tools, and trace evidence |
+| `tests/test_golden_anchor.py` | Thin pytest entry point using AQuA's runner |
+| `requirements.txt` | Installs pytest and this repository's AQuA package |
+
+## Adapting it
+
+1. Replace `ExampleAssistant` in `tests/conftest.py` with your own adapter. It
+   must expose `process_user_query(user_input)` and
+   `trace_collector.get_trace_logs()`.
+2. Edit `tests/data/golden_anchor.json` with your own scenarios.
+3. Keep `retrieved_context` as a list. `required_documents` are matched by exact
+   membership.
+
+The LLM judge is disabled in `aqua_config.py`, so the run stays deterministic.
+See the root [README](../../README.md) for optional judge and hallucination
+configuration.
