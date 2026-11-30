@@ -81,6 +81,7 @@ Checks are activated by the relevant case data or configuration. You don't need 
 | `llm_judge` | Judge configured and semantic layer needs escalation | Optional groundedness/completeness evaluation against the golden answer and retrieved context |
 | `hallucination_check` | Project extractor configured and trace has `tool_outputs` | Project-defined contradictions between the assistant's answer and tool-fetched data |
 
+> **Advanced:** `response_model` is not a golden-anchor case field. Set a Pydantic `BaseModel` as `AQuAEvaluators.response_model` in your project when you want structured-output validation. Most cases do not need this check.
 
 ## Install
 
@@ -100,6 +101,26 @@ pip install --upgrade git+https://github.com/sshamay/aqua.git
 ```
 
 Requires Python 3.9 or newer.
+
+### Quick-and-dirty local folder install
+
+If you prefer not to install directly from GitHub, copy the whole standalone
+repository folder into your project and install that folder:
+
+```bash
+mkdir -p vendor
+cp -R /path/to/aqua vendor/aqua
+
+# Normal install
+pip install ./vendor/aqua
+
+# Or editable, if you plan to modify the vendored copy
+pip install -e ./vendor/aqua
+```
+
+Copy the whole folder so `pyproject.toml`, the pytest plugin entry point, the
+`aqua` CLI, and package data remain available. Copying only `src/aqua` is not
+enough for full behavior.
 
 ## Use it in your project
 
@@ -294,8 +315,12 @@ The plugin loads `aqua_config.py` from the pytest root, or from the path specifi
 
 The LLM judge is **disabled by default**. This keeps a basic run offline, deterministic, and free from judge-model costs. It is an optional fallback when semantic comparison is insufficient—for example, when valid responses use different phrasing or need a groundedness/completeness judgment.
 
+Use it when valid answers are phrased differently enough to fail semantic
+similarity, or when correctness depends on groundedness/completeness against
+retrieved context. Do not enable it to rescue failed keyword, tool-use, or
+hallucination checks.
 
-It supports OpenAI-compatible chat-completion endpoints and the documented provider options (`openai_compatible`, `openai`, `aihorde`, `ollama`). Configure it through `aqua_config.py` or `AQUA_JUDGE_*` environment variables. The judge is not a replacement for deterministic checks: it does not rescue failed keyword, tool-use, or hallucination checks.
+It supports OpenAI-compatible chat-completion endpoints and the documented provider options (`openai_compatible`, `openai`, `aihorde`, `ollama`). Configure it through `aqua_config.py` or `AQUA_JUDGE_*` environment variables.
 
 
 ### Thresholds
@@ -312,6 +337,14 @@ Default thresholds:
 
 Tune thresholds only after comparing report outcomes with human judgment. A case-level `threshold` overrides `default_case` for that case.
 
+When to tune:
+
+- Good answers are failing with `ESCALATE_TO_HITL` → lower that case's `threshold`, or lower `default_case` globally.
+- Bad answers are passing with `RELEASE` → raise that case's `threshold`, or raise `default_case` globally.
+- A failure says `Semantic similarity 0.52 below threshold 0.6`, but the answer is acceptable → lower `expected_outcome_semantic`, or enable the LLM judge.
+- Unrelated answers pass the semantic comparison → raise `expected_outcome_semantic`.
+- Judge verdicts are too strict or too lenient → tune `llm_judge_pass`. This matters only when the judge is enabled.
+
 
 ### Hallucination check (project-defined)
 
@@ -326,7 +359,7 @@ def hallucination_extractor(ai_output, tool_outputs) -> list[str]:
 
 - Return `[]`: the check passes.
 - Return a non-empty list of mismatch descriptions: the check fails and those messages appear in the report.
-- Omit the extractor or return `None`: the check is disabled.
+- Omit the extractor, or set `hallucination_extractor = None`, to disable the check. If configured, return `[]` when the reply is consistent; returning `None` is treated as no mismatches.
 
 This check runs only when an extractor is configured and trace `tool_outputs` are available.
 
