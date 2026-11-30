@@ -35,14 +35,16 @@ reports/dashboard.html
 | File | Purpose |
 |---|---|
 | `aqua_config.py` | Explicit offline config: judge disabled, default paths |
-| `tests/conftest.py` | The required `ai_assistant` fixture and a stub agent |
+| `tests/conftest.py` | Only the required `ai_assistant` fixture |
+| `tests/example_assistant.py` | Demo stub agent and trace collector |
 | `tests/data/golden_anchor.json` | One case covering answer, tools, and trace evidence |
 | `tests/test_golden_anchor.py` | Thin pytest entry point using AQuA's runner |
 | `requirements.txt` | Installs pytest and this repository's AQuA package |
 
 ## Adapting it
 
-1. Replace `ExampleAssistant` in `tests/conftest.py` with your own adapter. It
+1. Replace `tests/example_assistant.py` with your own adapter. The only fixture
+   you need in `tests/conftest.py` is `ai_assistant`, and the object it returns
    must expose `process_user_query(user_input)` and
    `trace_collector.get_trace_logs()`.
 2. Edit `tests/data/golden_anchor.json` with your own scenarios.
