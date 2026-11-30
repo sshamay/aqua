@@ -10,39 +10,36 @@ any project. No host-project code or config leaks into the framework.
 
 ## Installation
 
-The most professional and easiest way to use `aqua` in your project is to install it directly from the repository using `pip`. This ensures that `aqua` is treated as a proper library and manages all its own dependencies.
+Install `aqua` from its standalone repository. This keeps the framework separate
+from any host project, lets `pip` manage dependencies, and avoids copying
+framework code into your project.
 
-### 1. The "Pro" Way (Recommended)
-Install `aqua` directly from the GitHub repository:
+### 1. Install into a host project (recommended)
 
 ```bash
-# Install aqua from the GeoNames repo as a subdirectory
-pip install git+https://github.com/sshamay/GeoNames.git#subdirectory=aqua
+pip install git+https://github.com/sshamay/aqua.git
 ```
 
 This method is preferred because it:
-* Automatically installs all required dependencies.
-* Keeps your project structure clean (no extra folders to manage).
-* Allows you to update the framework easily with a single command: `pip install --upgrade git+https://github.com/sshamay/GeoNames.git#subdirectory=aqua`
+* Installs `aqua` as a proper standalone library.
+* Keeps your project structure clean (no extra framework folders to manage).
+* Updates cleanly with: `pip install --upgrade git+https://github.com/sshamay/aqua.git`
 
-### 2. The "Developer" Way
-If you are contributing to `aqua` itself or want to run its internal test suite, install it in editable mode:
+### 2. Developer install
+
+If you are contributing to `aqua` itself or want to run its internal test suite:
 
 ```bash
-# Clone the repo and install the aqua subdirectory
-git clone https://github.com/sshamay/GeoNames.git
-cd GeoNames/aqua
-pip install -e .
+git clone https://github.com/sshamay/aqua.git
+cd aqua
+pip install -e ".[dev]"
 ```
 
-Other options:
+Other option:
 
 ```bash
-# From a built wheel / PyPI (when published)
+# Once published to PyPI under the confirmed package name
 pip install aqua
-
-# Dev dependencies (pytest, pytest-mock) for running the framework's own tests
-pip install -e "./aqua[dev]"
 ```
 
 Requires Python >= 3.9. Pytest is a peer dependency of the consuming project.
@@ -190,6 +187,20 @@ env vars > framework defaults.
 `base_url`, `api_key`, `timeout`, `rubric`, `debug`, `system_prompt`,
 `max_tokens`, `max_attempts`).
 
+Provider defaults for `base_url` / `api_key` (only the model is always required):
+
+| Provider | Base URL | API key |
+|----------|----------|---------|
+| `openai_compatible` | *(required)* | *(required)* |
+| `openai` | `https://api.openai.com/v1` | *(required)* |
+| `aihorde` | `https://oai.aihorde.net/v1` | `0000000000` (anonymous) |
+| `ollama` | `http://localhost:11434/v1` | `ollama` |
+
+The judge talks to any OpenAI-compatible `/chat/completions` endpoint. When it
+is disabled or underconfigured, the evaluators fail closed (semantic similarity
+fallback only). Unknown provider names raise `ValueError` instead of silently
+disabling the judge.
+
 ## Thresholds
 
 Evaluation gates are tuned with `aqua.config.Thresholds` (set `THRESHOLDS` in
@@ -225,24 +236,9 @@ def hallucination_extractor(ai_output, tool_outputs) -> list[str]:
 - Omit the function (or return `None`) → the gate is disabled.
 
 The template ships a worked number-claim checker to adapt. Example: a reply
-"Found 50 earthquakes" when the fetched data has 3 → extractor returns
-`["50 earthquakes != 3"]` → `hallucination_check FAILED`. The gate only runs
-for cases that actually fetched data (`tool_outputs` non-empty).
-
-Provider defaults for `base_url` / `api_key` (only the model is always
-required):
-
-| Provider | Base URL | API key |
-|----------|----------|---------|
-| `openai_compatible` | *(required)* | *(required)* |
-| `openai` | `https://api.openai.com/v1` | *(required)* |
-| `aihorde` | `https://oai.aihorde.net/v1` | `0000000000` (anonymous) |
-| `ollama` | `http://localhost:11434/v1` | `ollama` |
-
-The judge talks to any OpenAI-compatible `/chat/completions` endpoint. When it
-is disabled or underconfigured, the evaluators fail closed (semantic similarity
-fallback only). Unknown provider names raise `ValueError` instead of silently
-disabling the judge.
+"Found 50 matching records" when the fetched data has 3 → extractor returns
+`["50 matching records != 3"]` → `hallucination_check FAILED`. The gate only
+runs for cases that actually fetched data (`tool_outputs` non-empty).
 
 ## Reports & CLI
 
