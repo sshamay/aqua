@@ -1,62 +1,242 @@
-# AQuA — Golden Anchor Quality Gates
+# AQuA — Golden Anchor Testing for AI Applications
 
-A portable, project-agnostic quality-gating harness for AI assistants. This
-repository implements the golden-anchor evaluation slice of the broader AQuA
-architecture: it evaluates an AI assistant (the *system under test*) against a
-set of JSON "golden anchor" cases, using deterministic quality gates plus an
-optional LLM-as-a-judge, and produces KPI reports and an HTML dashboard.
+**A lightweight, reusable pytest framework for evaluating AI agent behavior against golden-anchor test cases.**
 
-For the broader architecture and rationale behind AQuA, see
-[The AQuA Framework: Architecting Quality for AI Applications](https://medium.com/@shay.shamay/the-aqua-framework-architecting-quality-for-ai-applications-de61b533e406?sharedUserId=shay.shamay).
+AQuA helps you check whether an AI agent continues to behave as expected as prompts, models, tools, retrieval, and application code change. It combines straightforward deterministic checks with optional semantic evaluation and an optional LLM judge.
 
-It ships as a pytest plugin, so once installed it auto-registers the harness in
-any project. No host-project code or config leaks into the framework.
+This repository contains the **Golden Anchor testing component of the broader AQuA quality-engineering framework**—not the complete AQuA architecture.
 
-## What AQuA actually checks
+> **In short:** define representative AI scenarios and expected behavior, connect your AI agent to AQuA, run them with pytest, and review the resulting test outcomes and reports.
 
-AQuA runs one golden-anchor case at a time:
+## Contents
 
-1. It calls `ai_assistant.process_user_query(user_input)`.
-2. It reads `ai_assistant.trace_collector.get_trace_logs()`.
-3. It runs only the checks enabled by fields in that case, plus configured hooks.
-4. It averages the numeric check scores and compares the average with the case
-   `threshold`, or with `THRESHOLDS.default_case` when the case has no threshold.
+- [What it does](#what-it-does)
+- [How it works](#how-it-works)
+- [Evaluation checks](#evaluation-checks)
+- [Tracing & execution evidence](#tracing--execution-evidence)
+- [Install](#install)
+- [Use it in your project](#use-it-in-your-project)
+- [Golden-anchor case format](#golden-anchor-case-format)
+- [Optional configuration](#optional-configuration)
+- [Results and quality gates](#results-and-quality-gates)
+- [Reports](#reports)
+- [CI/CD integration](#cicd-integration)
+- [Using AQuA with multiple AI agents](#using-aqua-with-multiple-agents)
+- [What this project is—and isn't](#what-this-project-isand-isnt)
+- [Further reading](#further-reading)
 
-Each check returns `PASSED` (`1.0`), `FAILED` (`0.0`), or `SKIPPED` (no score):
+## What it does
 
-- Average >= threshold → `RELEASE` and the pytest case passes.
-- Average < threshold → `ESCALATE_TO_HITL` and the pytest case fails.
-- Any `SKIPPED` check while other checks produced numeric scores → `MISSING_COVERAGE` until the missing field/instrumentation is fixed.
-- No numeric scores at all → `NO_TESTS_RUN`.
+AI outputs can change between runs, even when the application code hasn't. A golden-anchor suite provides a set of known, meaningful scenarios that you can repeatedly run to detect regressions and evaluate whether behavior still meets expectations.
 
-| Stage | Enabled by | What it checks |
-|-------|------------|----------------|
-| `structural_compliance` | a `response_model` configured on the evaluator class (not a case field) | Output is valid JSON that satisfies the Pydantic model/schema |
-| `execution_path` | `required_documents` | Required documents appear in `retrieved_context` from the trace |
-| `content_rules` | `required_keywords` / `forbidden_keywords` | Required phrases appear in the reply; forbidden phrases do not |
-| `agent_logic` | `required_tools` / `forbidden_tools` | Required tools were called with expected parameters; forbidden tools were not called |
-| `expected_outcome` | `expected_outcome` | Exact normalized match first, then JSON structure match, then built-in semantic similarity |
-| `llm_judge` | judge configured + cheap layers could not decide | Groundedness/completeness against the golden answer and retrieved context |
-| `hallucination_check` | `hallucination_extractor` configured + `tool_outputs` non-empty | Project-defined contradictions between the reply and fetched data |
-| Final confidence gate | always | Average score vs `threshold`; produces `RELEASE`, `ESCALATE_TO_HITL`, `MISSING_COVERAGE`, or `NO_TESTS_RUN` |
+With this project you can:
 
-### Choosing fields in a golden-anchor case
+- **Pin expected behavior:** maintain a JSON dataset of important prompts and evaluation expectations.
+- **Check the response:** evaluate the assistant's output against enabled checks.
+- **Check how the assistant acted:** validate tool calls, their parameters, and retrieved documents when trace data is available.
+- **Choose the evaluation depth:** begin with deterministic checks; add semantic comparison or an LLM judge when needed.
+- **Gate tests in pytest:** each golden-anchor scenario becomes a pytest case with a pass/fail outcome.
+- **Review results:** produce run KPIs, JSON reports, run history, and an HTML dashboard.
 
-Add only the fields that matter for the behavior you want to pin down:
+AQuA is designed to plug into the host project rather than require the host to copy or maintain the framework's implementation.
 
-- `required_keywords` / `forbidden_keywords`: literal phrases that must or must not appear.
-- `required_tools` / `forbidden_tools`: tool-use correctness. Add `parameters` when exact values matter; use `"__ANY__"` when the key must exist but the value is dynamic.
-- `required_documents`: retrieval correctness for RAG-style assistants.
-- `expected_outcome`: you have a golden answer and want exact/JSON/semantic comparison. Include a non-empty value; an empty value is treated as missing coverage.
-- `threshold`: this case needs a stricter or looser final gate than the default `0.9`.
-- `simulated_output`: you are deliberately testing the evaluator itself, such as injecting a false number to prove the hallucination gate catches it.
+## How it works
 
-### Short example
+```mermaid
+flowchart TD
+    A[Golden-anchor JSON cases] --> B[pytest + AQuA plugin]
+    C[Your AI assistant] --> D[Run scenario]
+    B --> D
+    D --> E[Response + trace data]
+    E --> F[Enabled evaluation checks]
+    F --> G[Aggregate score + threshold]
+    G --> H{Outcome}
+    H -->|Meets threshold| I[RELEASE / pytest passes]
+    H -->|Below threshold| J[ESCALATE_TO_HITL / pytest fails]
+    F --> K[Run report + KPI history + dashboard]
+```
+
+For each case, AQuA:
+
+1. Sends the case's `user_input` to your AI agent via `process_user_query()`.
+2. Retrieves trace information from `trace_collector.get_trace_logs()`.
+3. Runs the checks enabled by the case fields and by any optional project hooks.
+4. Calculates the average of the numeric check scores.
+5. Compares the result to the case-specific `threshold`, or the configured default.
+6. Records the evaluation in the run ledger and reports.
+
+The framework uses `PASSED` (`1.0`), `FAILED` (`0.0`), and `SKIPPED` (no score) check results. A missing evaluation/trace capability is not silently treated as a pass.
+
+## Evaluation checks
+
+Checks are activated by the relevant case data or configuration. You don't need to enable every check for every scenario.
+
+| Check | Enabled by | What it evaluates |
+|---|---|---|
+| `structural_compliance` | Evaluator `response_model` | Whether the response is valid JSON and conforms to the configured Pydantic model/schema |
+| `execution_path` | `required_documents` | Whether expected documents appear in retrieved context/trace data |
+| `content_rules` | `required_keywords` / `forbidden_keywords` | Required text is present and prohibited text is absent |
+| `agent_logic` | `required_tools` / `forbidden_tools` | Expected tools were called (with expected parameters) and forbidden tools were not called |
+| `expected_outcome` | Non-empty `expected_outcome` | Exact/normalized comparison, JSON-structure comparison, then semantic similarity |
+| `llm_judge` | Judge configured and semantic layer needs escalation | Optional groundedness/completeness evaluation against the golden answer and retrieved context |
+| `hallucination_check` | Project extractor configured and trace has `tool_outputs` | Project-defined contradictions between the assistant's answer and tool-fetched data |
+
+
+## Install
+
+Install the standalone framework directly from GitHub in your existing Python project:
+
+
+```bash
+pip install git+https://github.com/sshamay/aqua.git
+```
+
+AQuA registers as a pytest plugin on installation. **Pytest must already be installed in your project** (it is a peer dependency).
+
+To upgrade:
+
+```bash
+pip install --upgrade git+https://github.com/sshamay/aqua.git
+```
+
+Requires Python 3.9 or newer.
+
+## Use it in your project
+
+### 1. Add a golden-anchor dataset
+
+AQuA ships a sample dataset. Locate it after installation:
+
+```bash
+python -c "import aqua, pathlib; print(pathlib.Path(aqua.__file__).parent / 'sample_golden_anchor.json')"
+```
+
+Copy and customize the sample into the default location:
+
+```text
+tests/data/golden_anchor.json
+```
+
+Alternatively, point pytest to another cases file using `--aqua-cases` (see [Run the tests](#4-run-the-tests)).
+
+### 2. Expose your AI agent through a pytest fixture
+
+In your project's `tests/conftest.py`, provide the required `ai_assistant` fixture. AQuA is intentionally not tied to a particular AI library or agent implementation; your AI agent needs to satisfy the small contract below.
+
+```python
+import pytest
+
+@pytest.fixture
+def ai_assistant():
+    return MyAssistant()
+```
+
+Your AI agent must provide:
+
+- `ai_assistant.process_user_query(user_input)` — executes the scenario and returns the assistant result.
+- `ai_assistant.trace_collector.get_trace_logs()` — returns trace data. The trace dictionary should expose `executed_tools`, `executed_tool_calls` (a list of `{name, parameters}` records), and `tool_outputs` for checks that need them.
+
+Only the `ai_assistant` fixture is mandatory; optional pytest fixtures/configuration can be overridden in your project as needed.
+
+### Tracing & execution evidence
+
+AQuA can validate not only the final answer, but also parts of the AI agent's execution—such as tool usage, tool parameters, retrieved documents, and data returned by tools. **AQuA cannot inspect internal execution that your application does not expose.**
+
+You do not need to replace an existing observability or tracing system. Capture the evidence relevant to the scenarios you want to test, then expose it through the trace collector contract AQuA consumes.
+
+#### What to capture
+
+| Trace field | What your application exposes | Used by AQuA |
+|---|---|---|
+| `executed_tools` | Tool names called during the run | Tool-use checks |
+| `executed_tool_calls` | Tool names and invocation parameters (`[{name, parameters}]`) | Verifies expected tool calls and parameters |
+| `retrieved_context` | Retrieved document IDs or context items | `required_documents` / execution-path checks |
+| `tool_outputs` | Data returned by tools | Project-defined hallucination checks |
+
+Capture only what your agent actually did. Do not populate trace fields with expected values from the test case; the trace must be observed evidence, not a copy of the assertions.
+
+#### Example trace
+
+The following is illustrative trace data, not a required internal implementation format for your agent:
+
+```python
+trace_logs = {
+    "executed_tools": ["SearchPolicyDB"],
+    "executed_tool_calls": [
+        {
+            "name": "SearchPolicyDB",
+            "parameters": {"region": "UK", "topic": "paternity"}
+        }
+    ],
+    "retrieved_context": ["uk_handbook_v2_p45"],
+    "tool_outputs": {
+        "SearchPolicyDB": {"weeks": 2, "pay_rate": "184.03 GBP"}
+    }
+}
+```
+
+#### Where to implement this
+
+- **Inside your AI agent/application:** instrument tool invocations, retrieval, and tool responses wherever they occur.
+- **In your host project's adapter/trace collector:** map the captured events/data to the fields AQuA reads. If you already have trace data, this can be a small adapter rather than a new tracing system.
+- **In golden-anchor cases:** specify what AQuA should verify using `required_tools`, `required_documents`, keywords, and/or `expected_outcome`.
+
+AQuA consumes the trace via `ai_assistant.trace_collector.get_trace_logs()`. The fixture name `ai_assistant` is part of the current pytest integration contract; in prose, this README refers to the system under test as an **AI agent**.
+
+> **Coverage note:** If a trace-dependent check is configured but the required evidence is not available, the check cannot establish correctness. Treat skipped checks or `MISSING_COVERAGE` as a signal to improve instrumentation or test setup—not as a pass.
+
+### 3. Add the pytest test entry
+
+Create a thin test file, for example `tests/ai_assistant/test_golden_anchor_eval.py`:
+
+
+```python
+import pytest
+from aqua.golden_anchor import assert_golden_anchor, run_golden_anchor_case
+
+pytestmark = pytest.mark.ai_assistant
+
+def test_golden_anchor_case(ai_assistant, aqua_evaluators_class, run_ledger, case_and_id):
+    eval_result, ai_output = run_golden_anchor_case(
+        ai_assistant, aqua_evaluators_class, run_ledger, case_and_id
+    )
+    assert_golden_anchor(eval_result, ai_output)
+```
+
+The plugin parametrizes this test over the golden-anchor cases. `run_golden_anchor_case` runs and evaluates the scenario and records it; `assert_golden_anchor` turns the result into a pytest assertion.
+
+### 4. Run the tests
+
+Run all golden-anchor scenarios:
+
+
+```bash
+pytest tests/ai_assistant/test_golden_anchor_eval.py
+```
+
+Use a different cases file:
+
+
+```bash
+pytest --aqua-cases path/to/cases.json
+```
+
+Run a specific scenario by its case ID:
+
+
+```bash
+pytest -k "GA-001"
+```
+
+## Golden-anchor case format
+
+Each case describes a scenario and specifies only the checks you want to run. Example:
+
 
 ```json
 {
   "case_id": "WEATHER-001",
-  "scenario": "Weather answer uses the weather tool and mentions the location",
+  "scenario": "Weather response uses the weather tool and mentions the requested location",
   "user_input": "What is the weather near Denver?",
   "required_keywords": ["weather", "near Denver"],
   "forbidden_keywords": ["earthquake"],
@@ -69,377 +249,165 @@ Add only the fields that matter for the behavior you want to pin down:
 }
 ```
 
-This case runs `content_rules`, `agent_logic`, and `expected_outcome`. If your
-project registers a hallucination extractor and the trace contains
-`tool_outputs`, it also runs `hallucination_check`. If all active checks pass,
-the average is `1.0`, so the case is `RELEASE`. Any single failed check drops
-the average below `0.9`, so the case is `ESCALATE_TO_HITL` and pytest fails.
+### Case fields
 
-Start simple: no judge and default thresholds. Tune thresholds only when the
-reports show false passes or false failures, and enable the judge only when the
-cheap semantic layer cannot decide valid domain-specific answers. See
-[Thresholds](#thresholds) and [Judge configuration](#judge-configuration) below.
+| Field | Purpose |
+|---|---|
+| `case_id` | Unique scenario ID used in pytest IDs and reports |
+| `scenario` | Short human-readable description of the test intent |
+| `user_input` | Prompt/input sent to the assistant |
+| `required_keywords` | Phrases expected in the response |
+| `forbidden_keywords` | Phrases that must not appear in the response |
+| `required_tools` | Expected tool calls; optionally specify parameters |
+| `forbidden_tools` | Tools that must not be called |
+| `required_documents` | Documents expected in retrieved context (for RAG scenarios) |
+| `expected_outcome` | Reference answer for exact/JSON/semantic comparison; should be non-empty to enable this check |
+| `threshold` | Optional case-specific aggregate threshold (0–1), overrides the default case threshold |
+| `simulated_output` | Optional evaluator-focused override used to exercise evaluation behavior, not to simulate the assistant's real response |
 
-## Installation
 
-Install `aqua` from its standalone repository. This keeps the framework separate
-from any host project, lets `pip` manage dependencies, and avoids copying
-framework code into your project.
+**Tool parameter matching:** specify parameters to assert their values; use `"__ANY__"` when a parameter must be present but its value is dynamic.
 
-### 1. Install into a host project (recommended)
 
-```bash
-pip install git+https://github.com/sshamay/aqua.git
-```
+## Optional configuration
 
-This method is preferred because it:
-* Installs `aqua` as a proper standalone library.
-* Keeps your project structure clean (no extra framework folders to manage).
-* Updates cleanly with: `pip install --upgrade git+https://github.com/sshamay/aqua.git`
-
-### 2. Quick-and-dirty local folder install
-
-If you want to vendor/copy `aqua` into a project, copy the **whole standalone
-repository folder**, not just `src/aqua`, and install that folder with `pip`:
-
-```bash
-# Example: copy the repository into vendor/aqua
-mkdir -p vendor
-cp -R /path/to/aqua vendor/aqua
-
-# Normal install
-pip install ./vendor/aqua
-
-# Or editable install, if you plan to modify the vendored copy
-pip install -e ./vendor/aqua
-```
-
-Copying the whole folder preserves `pyproject.toml`, the pytest plugin entry
-point, the `aqua` CLI, and package data such as `sample_golden_anchor.json` and
-`aqua_config.example.py`.
-
-Copying only `src/aqua` is not recommended: imports may work if that directory
-is on `PYTHONPATH`, but the pytest plugin will not auto-register, the CLI will
-not be installed, and dependencies will not be managed by `pip`.
-
-### 3. Developer install
-
-If you are contributing to `aqua` itself or want to run its internal test suite:
-
-```bash
-git clone https://github.com/sshamay/aqua.git
-cd aqua
-python -m venv .venv
-source .venv/bin/activate
-pip install -e ".[dev]"
-pytest
-```
-
-This installs the package in editable mode and adds the development
-dependencies needed to run `aqua`'s own tests.
-
-### 4. From PyPI, when published
-
-Once the package is published under the confirmed PyPI name:
-
-```bash
-pip install aqua
-```
-
-Requires Python >= 3.9. Pytest is a peer dependency of the consuming project.
-
-## Quick start
-
-### 1. Create a golden-anchor cases file
-
-Copy `sample_golden_anchor.json` from this package to your project (the pytest
-plugin looks for `tests/data/golden_anchor.json` by default) and adapt it. The
-sample ships inside the installed package:
-
-```bash
-python -c "import aqua, pathlib; print(pathlib.Path(aqua.__file__).parent / 'sample_golden_anchor.json')"
-```
-
-Every entry has the same schema:
-
-| Field | Type | Meaning |
-|-------|------|---------|
-| `case_id` | `str` | Unique id used in pytest node ids, reports and the ledger |
-| `scenario` | `str` | Human-readable description |
-| `user_input` | `str` | Prompt sent to the assistant |
-| `required_keywords` | `list[str]` | Substrings that must appear in the reply (`content_rules`) |
-| `forbidden_keywords` | `list[str]` | Substrings that must NOT appear in the reply |
-| `required_tools` | `list[{name, parameters}]` | Tools that must be called with these parameters (`agent_logic`) |
-| `forbidden_tools` | `list[str]` | Tool names that must NOT be called |
-| `expected_outcome` | `str` | Golden reference answer used by the semantic / judge layers |
-| `threshold` | `float` | Aggregate confidence threshold (0..1) for this case; overrides `THRESHOLDS.default_case` for this case only |
-| `simulated_output` | `str` (optional) | Overrides the assistant reply with a canned string so a case tests a specific behavior (e.g. a hallucination-demo injects a fabricated count). Only the reply is faked: `trace_logs` still come from the real agent run, so the hallucination gate can compare the fake reply's numbers against the actually-fetched data. Use it to exercise the evaluation machinery (hallucination gate, HITL path), not to test the agent's real behavior. |
-
-### 2. Provide the SUT and adapter fixtures
-
-In your project's `tests/conftest.py`, implement the host-contract fixtures.
-Only `ai_assistant` is mandatory:
-
-```python
-import pytest
-
-@pytest.fixture
-def ai_assistant():
-    """The system under test."""
-    return MyAssistant()  # must expose process_user_query() and trace_collector
-```
-
-The SUT contract mirrors the framework's `TraceCollector`:
-- `ai_assistant.process_user_query(user_input) -> result`
-- `ai_assistant.trace_collector.get_trace_logs()` returns a dict with
-  `executed_tools`, `executed_tool_calls` (`[{name, parameters}]`), and
-  `tool_outputs` (raw fetched data, used by the hallucination gate).
-
-### 2b. Optional host config (`aqua_config.py`)
-
-AQuA works without a config file. With no `aqua_config.py`, it uses built-in
-defaults: `tests/data/golden_anchor.json` for cases, `tests/data` for raw data,
-`reports/` for output, default thresholds, LLM judge disabled, and the
-hallucination gate disabled.
-
-If you want to control thresholds, the judge, paths, or the hallucination gate,
-copy the installed template to your project root:
+AQuA runs with defaults. If you want to customize paths, thresholds, judge settings, or hallucination checks, copy the annotated config template into your project root:
 
 ```bash
 python -c "import aqua, pathlib; print(pathlib.Path(aqua.__file__).parent / 'aqua_config.example.py')"
-cp <that path> aqua_config.py
+cp <printed-template-path> aqua_config.py
 ```
 
-The plugin loads `aqua_config.py` from the pytest rootdir, or from the path in
-`AQUA_CONFIG`. Experienced pytest users can instead override the named fixture
-in `tests/conftest.py`.
+The plugin loads `aqua_config.py` from the pytest root, or from the path specified by `AQUA_CONFIG`. You can also override supported pytest fixtures in your `conftest.py`.
 
-| `aqua_config.py` key | Controls | Default / fallback | Pytest override |
-|----------------------|----------|--------------------|-----------------|
-| `CASES_PATH` | Golden-anchor cases JSON | `--aqua-cases` → `AQUA_CASES` → `tests/data/golden_anchor.json` | — |
-| `DATA_DIR` | Raw data dir for `load_cases()` | `AQUA_DATA_DIR` → `tests/data` | — |
-| `REPORT_DIR` | Reports and dashboard dir | `AQUA_REPORT_DIR` → `reports` | — |
-| `THRESHOLDS` | Semantic, judge-pass, and case gates | see [Thresholds](#thresholds) below | `aqua_thresholds` |
-| `JUDGE` | LLM judge provider/model/settings | `AQUA_JUDGE_*`; disabled by default | `aqua_judge_config` |
-| `hallucination_extractor` | Project definition of hallucination | gate disabled | `aqua_hallucination_extractor` |
-
-For path knobs, an existing `AQUA_*` environment variable takes precedence over
-`aqua_config.py`. For `JUDGE`, `aqua_config.py` takes precedence over
-`AQUA_JUDGE_*` environment variables.
-
-The SUT (`ai_assistant` fixture) and golden-anchor case JSON are integration
-code/data, not configuration, so they stay outside `aqua_config.py`.
-
-### 3. Write the golden-anchor test file
-
-A single thin test that the plugin parametrizes over your cases file:
-
-```python
-import pytest
-from aqua.golden_anchor import assert_golden_anchor, run_golden_anchor_case
-
-pytestmark = pytest.mark.ai_assistant
+| Config key | Purpose | Default/fallback |
+|---|---|---|
+| `CASES_PATH` | Golden-anchor JSON file | `--aqua-cases` → `AQUA_CASES` → `tests/data/golden_anchor.json` |
+| `DATA_DIR` | Directory for data used by `load_cases()` | `AQUA_DATA_DIR` → `tests/data` |
+| `REPORT_DIR` | Report/dashboard output directory | `AQUA_REPORT_DIR` → `reports` |
+| `THRESHOLDS` | Semantic, judge, and aggregate case thresholds | Framework defaults |
+| `JUDGE` | Optional LLM judge provider/model configuration | `AQUA_JUDGE_*`; disabled by default |
+| `hallucination_extractor` | Project-defined answer-vs-data mismatch function | Disabled by default |
 
 
-def test_golden_anchor_case(ai_assistant, aqua_evaluators_class, run_ledger, case_and_id):
-    eval_result, ai_output = run_golden_anchor_case(
-        ai_assistant, aqua_evaluators_class, run_ledger, case_and_id)
-    assert_golden_anchor(eval_result, ai_output)
-```
+### LLM judge
 
-`run_golden_anchor_case` runs the assistant, evaluates it, and records the
-outcome in the session ledger; `assert_golden_anchor` fails the test on
-evaluation failure (and skips when the case has no coverage).
+The LLM judge is **disabled by default**. This keeps a basic run offline, deterministic, and free from judge-model costs. It is an optional fallback when semantic comparison is insufficient—for example, when valid responses use different phrasing or need a groundedness/completeness judgment.
 
-### 4. Run
 
-```bash
-# Default cases file: $AQUA_CASES or tests/data/golden_anchor.json
-pytest tests/ai_assistant/test_golden_anchor_eval.py
+It supports OpenAI-compatible chat-completion endpoints and the documented provider options (`openai_compatible`, `openai`, `aihorde`, `ollama`). Configure it through `aqua_config.py` or `AQUA_JUDGE_*` environment variables. The judge is not a replacement for deterministic checks: it does not rescue failed keyword, tool-use, or hallucination checks.
 
-# Point at a different cases file
-pytest --aqua-cases path/to/cases.json
 
-# Run a single case
-pytest -k "GA-001"
-```
+### Thresholds
 
-The plugin generates one pytest case per JSON entry (`case_and_id`
-parametrization), and at the end of the session writes the KPI run report
-(`reports/aqua_run_<timestamp>.json`, `reports/latest.json`,
-`reports/history.jsonl`) and renders `reports/dashboard.html`.
+Default thresholds:
 
-## Judge configuration
-
-The judge is disabled by default, keeping the suite offline and deterministic.
-Configure it in `aqua_config.py` as `JUDGE = JudgeConfig(...)` (see the
-template), or via `AQUA_JUDGE_*` env vars. The precedence is: host
-`aqua_config.JUDGE` > env vars > framework defaults.
-
-| Env var | Default | Meaning |
-|---------|---------|---------|
-| `AQUA_JUDGE_ENABLED` | `false` | Master switch |
-| `AQUA_JUDGE_PROVIDER` | `openai_compatible` | `openai_compatible`, `openai`, `aihorde`, or `ollama` |
-| `AQUA_JUDGE_MODEL` | *(none)* | Model name (required) |
-| `AQUA_JUDGE_BASE_URL` | *(provider default)* | OpenAI-compatible base URL |
-| `AQUA_JUDGE_API_KEY` | *(provider default)* | Bearer API key |
-| `AQUA_JUDGE_TIMEOUT` | `60` | HTTP timeout seconds |
-| `AQUA_JUDGE_RUBRIC` | `groundedness_and_completeness` | Rubric injected into the judge prompt |
-| `AQUA_JUDGE_DEBUG` | `false` | Attach raw judge output (`raw`) to verdicts |
-| `AQUA_JUDGE_SYSTEM_PROMPT` | *(framework default)* | Override the judge's system prompt (project-specific scoring instructions) |
-| `AQUA_JUDGE_MAX_TOKENS` | `256` | Cap on judge model output tokens |
-| `AQUA_JUDGE_MAX_ATTEMPTS` | `3` | Retries on transport errors / unparseable verdicts |
-
-`JudgeConfig` fields map 1:1 to these env vars (`enabled`, `provider`, `model`,
-`base_url`, `api_key`, `timeout`, `rubric`, `debug`, `system_prompt`,
-`max_tokens`, `max_attempts`).
-
-Provider defaults for `base_url` / `api_key` (only the model is always required):
-
-| Provider | Base URL | API key |
-|----------|----------|---------|
-| `openai_compatible` | *(required)* | *(required)* |
-| `openai` | `https://api.openai.com/v1` | *(required)* |
-| `aihorde` | `https://oai.aihorde.net/v1` | `0000000000` (anonymous) |
-| `ollama` | `http://localhost:11434/v1` | `ollama` |
-
-### Do you need the LLM judge?
-
-Start with it disabled. It runs only after exact match, JSON structure match,
-and semantic similarity fail for `expected_outcome`; it does not rescue failed
-keyword, tool, or hallucination checks.
-
-Enable it when:
-
-- Valid answers are phrased differently enough to fail semantic similarity.
-- Correctness depends on groundedness in `retrieved_context` or completeness against a longer golden answer.
-- Your domain vocabulary makes word-overlap similarity unreliable.
-
-Do not enable it when the case is already covered by deterministic checks, or
-when you need a fully offline/deterministic suite. It adds model/provider setup,
-network calls, cost, and some non-determinism.
-
-The judge talks to any OpenAI-compatible `/chat/completions` endpoint. When it
-is disabled or underconfigured, the evaluators fail closed (semantic similarity
-fallback only). Unknown provider names raise `ValueError` instead of silently
-disabling the judge.
-
-## Thresholds
-
-Evaluation gates are tuned with `aqua.config.Thresholds` (set `THRESHOLDS` in
-your `aqua_config.py`). Defaults:
 
 | Threshold | Default | Meaning |
-|-----------|---------|---------|
-| `expected_outcome_semantic` | `0.6` | Cosine similarity needed for the cheap semantic layer (P5) to pass without escalation |
-| `llm_judge_pass` | `0.3` | Minimum P6 judge score for the `llm_judge` check to pass |
-| `default_case` | `0.9` | Aggregate confidence below which a case fails / escalates to HITL (used when the case JSON has no `threshold`) |
+|---|---:|---|
+| `expected_outcome_semantic` | `0.6` | Minimum semantic similarity score for the lightweight semantic layer |
+| `llm_judge_pass` | `0.3` | Minimum judge score required for the judge check to pass |
+| `default_case` | `0.9` | Aggregate case score required when a case has no explicit `threshold` |
 
-A case's own `threshold` field overrides `default_case` for that case.
 
-### When to tune thresholds
+Tune thresholds only after comparing report outcomes with human judgment. A case-level `threshold` overrides `default_case` for that case.
 
-Keep the defaults until run reports show a real mismatch with human judgment:
 
-- Good answers failing as `ESCALATE_TO_HITL`: lower that case's `threshold`, or lower `default_case` globally.
-- Bad answers passing as `RELEASE`: raise that case's `threshold`, or raise `default_case` globally.
-- A failure reason like `Semantic similarity 0.52 below threshold 0.6` where the answer is actually acceptable: lower `expected_outcome_semantic`, or enable the LLM judge.
-- Unrelated answers passing the semantic comparison: raise `expected_outcome_semantic`.
-- Judge verdicts too strict or too lenient: tune `llm_judge_pass`. This setting matters only when the judge is enabled.
+### Hallucination check (project-defined)
 
-## Hallucination gate
-
-AQuA does not decide what counts as a hallucination for your project. If you
-want the `hallucination_check` gate to run, define `hallucination_extractor`
-in your project's `aqua_config.py`. If you omit it, the gate is disabled.
-
-The function is called as:
+AQuA does not impose one universal definition of hallucination. Your project can implement a checker that compares the assistant's response with the data returned by its tools:
 
 ```python
 def hallucination_extractor(ai_output, tool_outputs) -> list[str]:
-    # ai_output     = the assistant's reply text (string)
-    # tool_outputs  = raw data the trace recorded from the fetchers, keyed by endpoint
-    # return [] when the reply is consistent with the fetched data
-    # return a non-empty list of mismatch descriptions when it is not
+    # Return [] when no contradictions are found.
+    # Return descriptions of detected mismatches otherwise.
+    ...
 ```
 
-- Return `[]` → the gate PASSES (no contradictions).
-- Return a non-empty list → the gate FAILS with those exact mismatches in the report.
-- Return `None` or omit the function → the gate is disabled.
+- Return `[]`: the check passes.
+- Return a non-empty list of mismatch descriptions: the check fails and those messages appear in the report.
+- Omit the extractor or return `None`: the check is disabled.
 
-The example config ships a runnable sample number-claim checker. For example,
-with `tool_outputs={"records": [r1, r2, r3]}` and a reply `"Found 50 records"`,
-it returns:
+This check runs only when an extractor is configured and trace `tool_outputs` are available.
 
-```python
-["50 records != fetched 3"]
-```
+## Results and quality gates
 
-which makes `hallucination_check` FAIL. The gate runs only when a
-`hallucination_extractor` is configured and `tool_outputs` is non-empty.
+AQuA uses the numeric scores from active checks to calculate a case-level average. It compares that average with the configured threshold and produces an outcome such as `RELEASE` or `ESCALATE_TO_HITL`. A passing gate should be interpreted in the context of the checks that actually ran and the evidence available.
 
-## Reports & CLI
+- **Passed checks** contribute a score of `1.0`.
+- **Failed checks** contribute `0.0`.
+- **Skipped checks** have no numeric score and may indicate incomplete coverage.
+- **Missing coverage** is not equivalent to a successful evaluation.
 
-Reports land in `$AQUA_REPORT_DIR` (default `reports/`). The `aqua` CLI
-regenerates them from an existing run without re-running tests:
+Review the individual check results and failure details—not only the aggregate score—when deciding whether to release.
+
+## Reports
+
+After a pytest session, AQuA produces run-level artifacts in `reports/` (or your configured report directory), including:
+
+- A timestamped run report: `aqua_run_<timestamp>.json`
+- `latest.json` — most recent run
+- `history.jsonl` — appended run history
+- `dashboard.html` — HTML dashboard
+
+The CLI can display KPIs or rebuild the dashboard from a saved run without rerunning the assistant:
 
 ```bash
-aqua report               # print KPIs from reports/latest.json
-aqua report --run <path>  # print KPIs from a specific run JSON
-aqua dashboard            # render reports/dashboard.html
+aqua report
+aqua report --run path/to/run.json
+aqua dashboard
 ```
 
-## Framework layout
+## CI/CD integration
 
+AQuA can be run as part of your existing pytest workflow. In CI, install the project dependencies and AQuA, then run the golden-anchor test file. A pytest failure can be used as the pipeline's quality-gate signal.
+
+Example GitHub Actions workflow (adapt Python version, dependency installation, and test path to your project):
+
+```yaml
+name: AI quality evaluation
+
+on: [push, pull_request]
+
+jobs:
+  golden-anchor-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install -r requirements.txt
+      - run: pip install git+https://github.com/sshamay/aqua.git
+      - run: pytest tests/ai_assistant/test_golden_anchor_eval.py
 ```
-aqua/
-├── pyproject.toml            # package config (pytest11 entry point, aqua CLI)
-├── README.md
-├── src/aqua/
-│   ├── __init__.py
-│   ├── config.py             # JudgeConfig + AQUA_JUDGE_* env reading
-│   ├── evaluation.py         # AQuAEvaluators (quality gates + run_case)
-│   ├── golden_anchor.py      # run_golden_anchor_case / assert_golden_anchor
-│   ├── judge.py              # LLM-as-a-judge client + build_llm_judge
-│   ├── loaders.py            # load_cases (AQUA_DATA_DIR)
-│   ├── plugin.py             # pytest plugin (host config, parametrization, ledger, reports)
-│   ├── reporting.py          # AQuARunLedger (KPIs, run reports, history)
-│   ├── tracing.py            # TraceCollector contract
-│   ├── dashboard.py          # HTML dashboard renderer
-│   ├── cli.py                # `aqua report` / `aqua dashboard`
-│   ├── aqua_config.example.py    # annotated host-config template -> copy to project root
-│   └── sample_golden_anchor.json # copy into your project
-└── tests/                    # framework's own unit tests
-```
 
-## Scaling to Multiple Agents
+If your agent requires secrets, external services, or an LLM judge, configure those in your CI environment and avoid committing credentials. For a low-cost, predictable pipeline, keep the judge disabled until you need it.
 
-`aqua` is architected to support complex, multi-agent ecosystems without any changes to the core framework. It leverages `pytest`'s built-in dependency injection to run evaluation suites across multiple agent implementations.
+## Using AQuA with multiple AI agents
 
-Instead of writing separate tests for each agent, you can parameterize the `ai_assistant` fixture in your host project's `conftest.py`.
-
-### Example: Injecting Multiple Agents
-
-If your project has a `WeatherAgent` and a `FinanceAgent`, you can bridge them into `aqua` like this:
+You can run the same golden-anchor suite against different AI agents by parametrizing your project's `ai_assistant` fixture. This avoids duplicating the scenarios while generating separate results for each implementation.
 
 ```python
-# In your host project's tests/conftest.py
 import pytest
 from my_project.agents import WeatherAgent, FinanceAgent
 
 @pytest.fixture(params=["weather", "finance"])
 def ai_assistant(request):
-    """
-    The 'Contract' Bridge:
-    Maps pytest parameters to your specific agent instances.
-    """
     if request.param == "weather":
         return WeatherAgent()
-    elif request.param == "finance":
+    if request.param == "finance":
         return FinanceAgent()
     raise ValueError(f"Unsupported agent: {request.param}")
 ```
 
-When you run `pytest`, `aqua` will automatically execute your entire golden-anchor suite once for the Weather Agent and once for the Finance Agent, providing separate, clear pass/fail reports for each.
+## What this project is—and isn't
 
+**This project provides:** a reusable golden-anchor evaluation runner and pytest integration, configurable quality checks, optional semantic/LLM-assisted evaluation, run-level KPI/reporting, and a dashboard.
 
+**This project does not claim to be the full AQuA framework.** The broader AQuA approach covers the architecture and quality-engineering practices for AI applications; this repository implements a specific testing capability within that larger approach. It also does not replace your application's own integration, security, performance, observability, or domain-specific testing.
+
+## Further reading
+
+- **Standalone project:** [GitHub repository](https://github.com/sshamay/aqua)
+- **Broader AQuA framework:** [The AQuA Framework: Architecting Quality for AI Applications](https://medium.com/@shay.shamay/the-aqua-framework-architecting-quality-for-ai-applications-de61b533e406)
